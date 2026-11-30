@@ -7,7 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/pact-foundation/pact-go/dsl"
+	"github.com/pact-foundation/pact-go/v2/consumer"
+	"github.com/pact-foundation/pact-go/v2/matchers"
 	"github.com/replicatedhq/kotskinds/apis/kots/v1beta1"
 	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
 	"github.com/replicatedhq/replicated-sdk/pkg/license"
@@ -43,50 +44,31 @@ func TestGetLatestLicense(t *testing.T) {
 	//   isKotsInstallEnabled: true
 	// `
 
-	// sdkCustomerLicense, err := license.LoadLicenseFromBytes([]byte(sdkCustomerLicenseString))
-	// if err != nil {
-	// 	t.Fatalf("failed to load license from bytes: %v", err)
-	// }
+	// 	sdkCustomerLicense, err := license.LoadLicenseFromBytes([]byte(sdkCustomerLicenseString))
+	// 	if err != nil {
+	// 		t.Fatalf("failed to load license from bytes: %v", err)
+	// 	}
 
 	type args struct {
-		license  licensewrapper.LicenseWrapper
-		endpoint string
+		license licensewrapper.LicenseWrapper
 	}
 	tests := []struct {
-		name            string
-		args            args
-		pactInteraction func()
-		want            *license.LicenseData
-		wantErr         bool
+		name    string
+		given   string
+		args    args
+		want    *license.LicenseData
+		wantErr bool
 	}{
 		// {
-		// 	name: "successful license sync",
+		// 	name:  "successful license sync",
+		// 	given: "License exists, is not archived, and app exists",
 		// 	args: args{
-		// 		license: &v1beta1.License{
+		// 		license: licensewrapper.LicenseWrapper{V1: &v1beta1.License{
 		// 			Spec: v1beta1.LicenseSpec{
 		// 				LicenseID: "replicated-sdk-license-customer-0-license",
 		// 				AppSlug:   "replicated-sdk-license-app",
-		// 				Endpoint:  fmt.Sprintf("http://%s:%d", pact.Host, pact.Server.Port),
 		// 			},
-		// 		},
-		// 	},
-		// 	pactInteraction: func() {
-		// 		pact.
-		// 			AddInteraction().
-		// 			Given("License exists, is not archived, and app exists").
-		// 			UponReceiving("A request to get the latest license").
-		// 			WithRequest(dsl.Request{
-		// 				Method: http.MethodGet,
-		// 				Headers: dsl.MapMatcher{
-		// 					"User-Agent":    dsl.String("Replicated-SDK/v0.0.0-unknown"),
-		// 					"Authorization": dsl.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", "replicated-sdk-license-customer-0-license", "replicated-sdk-license-customer-0-license"))))),
-		// 				},
-		// 				Path: dsl.String(fmt.Sprintf("/license/%s", "replicated-sdk-license-app")),
-		// 			}).
-		// 			WillRespondWith(dsl.Response{
-		// 				Status: http.StatusOK,
-		// 				Body:   dsl.Term(sdkCustomerLicenseString, sdkCustomerLicenseString), // can't exact match because the signature changes
-		// 			})
+		// 		}},
 		// 	},
 		// 	want: &license.LicenseData{
 		// 		LicenseBytes: []byte(sdkCustomerLicenseString),
@@ -95,32 +77,15 @@ func TestGetLatestLicense(t *testing.T) {
 		// 	wantErr: false,
 		// },
 		{
-			name: "no license found",
+			name:  "no license found",
+			given: "License does not exist and app exists",
 			args: args{
 				license: licensewrapper.LicenseWrapper{V1: &v1beta1.License{
 					Spec: v1beta1.LicenseSpec{
 						LicenseID: "not-a-customer-license",
 						AppSlug:   "replicated-sdk-license-app",
-						Endpoint:  fmt.Sprintf("http://%s:%d", pact.Host, pact.Server.Port),
 					},
 				}},
-			},
-			pactInteraction: func() {
-				pact.
-					AddInteraction().
-					Given("License does not exist and app exists").
-					UponReceiving("A request to get the latest license").
-					WithRequest(dsl.Request{
-						Method: http.MethodGet,
-						Headers: dsl.MapMatcher{
-							"User-Agent":    dsl.String("Replicated-SDK/v0.0.0-unknown"),
-							"Authorization": dsl.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", "not-a-customer-license", "not-a-customer-license"))))),
-						},
-						Path: dsl.String(fmt.Sprintf("/license/%s", "replicated-sdk-license-app")),
-					}).
-					WillRespondWith(dsl.Response{
-						Status: http.StatusUnauthorized,
-					})
 			},
 			wantErr: true,
 		},
@@ -130,113 +95,80 @@ func TestGetLatestLicense(t *testing.T) {
 		// re-enable these tests.
 		//
 		// {
-		// 	name: "no app found",
+		// 	name:  "no app found",
+		// 	given: "License exists, is not archived, and app does not exist",
 		// 	args: args{
 		// 		license: licensewrapper.LicenseWrapper{V1: &v1beta1.License{
 		// 			Spec: v1beta1.LicenseSpec{
 		// 				LicenseID: "replicated-sdk-license-customer-0-license",
 		// 				AppSlug:   "not-an-app",
-		// 				Endpoint:  fmt.Sprintf("http://%s:%d", pact.Host, pact.Server.Port),
 		// 			},
 		// 		}},
-		// 	},
-		// 	pactInteraction: func() {
-		// 		pact.
-		// 			AddInteraction().
-		// 			Given("License exists, is not archived, and app does not exist").
-		// 			UponReceiving("A request to get the latest license").
-		// 			WithRequest(dsl.Request{
-		// 				Method: http.MethodGet,
-		// 				Headers: dsl.MapMatcher{
-		// 					"User-Agent":    dsl.String("Replicated-SDK/v0.0.0-unknown"),
-		// 					"Authorization": dsl.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", "replicated-sdk-license-customer-0-license", "replicated-sdk-license-customer-0-license"))))),
-		// 				},
-		// 				Path: dsl.String(fmt.Sprintf("/license/%s", "not-an-app")),
-		// 			}).
-		// 			WillRespondWith(dsl.Response{
-		// 				Status: http.StatusUnauthorized,
-		// 			})
 		// 	},
 		// 	wantErr: true,
 		// },
 		// {
-		// 	name: "license is not for this app",
+		// 	name:  "license is not for this app",
+		// 	given: "License exists, is not archived, app exists, but it's the wrong app",
 		// 	args: args{
 		// 		license: licensewrapper.LicenseWrapper{V1: &v1beta1.License{
 		// 			Spec: v1beta1.LicenseSpec{
 		// 				LicenseID: "replicated-sdk-license-customer-0-license",
 		// 				AppSlug:   "replicated-sdk-instance-app",
-		// 				Endpoint:  fmt.Sprintf("http://%s:%d", pact.Host, pact.Server.Port),
 		// 			},
 		// 		}},
-		// 	},
-		// 	pactInteraction: func() {
-		// 		pact.
-		// 			AddInteraction().
-		// 			Given("License exists, is not archived, app exists, but it's the wrong app").
-		// 			Given("App exists").
-		// 			UponReceiving("A request to get the latest license").
-		// 			WithRequest(dsl.Request{
-		// 				Method: http.MethodGet,
-		// 				Headers: dsl.MapMatcher{
-		// 					"User-Agent":    dsl.String("Replicated-SDK/v0.0.0-unknown"),
-		// 					"Authorization": dsl.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", "replicated-sdk-license-customer-0-license", "replicated-sdk-license-customer-0-license"))))),
-		// 				},
-		// 				Path: dsl.String(fmt.Sprintf("/license/%s", "replicated-sdk-instance-app")),
-		// 			}).
-		// 			WillRespondWith(dsl.Response{
-		// 				Status: http.StatusUnauthorized,
-		// 			})
 		// 	},
 		// 	wantErr: true,
 		// },
 		// {
-		// 	name: "license is archived",
+		// 	name:  "license is archived",
+		// 	given: "License exists, but is archived, and app exists",
 		// 	args: args{
 		// 		license: licensewrapper.LicenseWrapper{V1: &v1beta1.License{
 		// 			Spec: v1beta1.LicenseSpec{
 		// 				LicenseID: "replicated-sdk-license-customer-archived-license",
 		// 				AppSlug:   "replicated-sdk-license-app",
-		// 				Endpoint:  fmt.Sprintf("http://%s:%d", pact.Host, pact.Server.Port),
 		// 			},
 		// 		}},
-		// 	},
-		// 	pactInteraction: func() {
-		// 		pact.
-		// 			AddInteraction().
-		// 			Given("License exists, but is archived, and app exists").
-		// 			UponReceiving("A request to get the latest license").
-		// 			WithRequest(dsl.Request{
-		// 				Method: http.MethodGet,
-		// 				Headers: dsl.MapMatcher{
-		// 					"User-Agent":    dsl.String("Replicated-SDK/v0.0.0-unknown"),
-		// 					"Authorization": dsl.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", "replicated-sdk-license-customer-archived-license", "replicated-sdk-license-customer-archived-license"))))),
-		// 				},
-		// 				Path: dsl.String(fmt.Sprintf("/license/%s", "replicated-sdk-license-app")),
-		// 			}).
-		// 			WillRespondWith(dsl.Response{
-		// 				Status: http.StatusForbidden,
-		// 			})
 		// 	},
 		// 	wantErr: true,
 		// },
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.pactInteraction()
-			if err := pact.Verify(func() error {
-				got, err := license.GetLatestLicense(tt.args.license, tt.args.endpoint)
-				if (err != nil) != tt.wantErr {
-					t.Errorf("GetLatestLicense() error = %v, wantErr %v", err, tt.wantErr)
-				}
+			pact := createPact()
 
-				if !reflect.DeepEqual(got, tt.want) {
-					t.Errorf("GetLatestLicense() got = %v, want %v", got, tt.want)
-				}
+			err := pact.
+				AddInteraction().
+				Given(tt.given).
+				UponReceiving("A request to get the latest license").
+				WithCompleteRequest(consumer.Request{
+					Method: http.MethodGet,
+					Headers: matchers.MapMatcher{
+						"User-Agent":    matchers.String("Replicated-SDK/v0.0.0-unknown"),
+						"Authorization": matchers.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", tt.args.license.GetLicenseID(), tt.args.license.GetLicenseID()))))),
+					},
+					Path: matchers.String(fmt.Sprintf("/license/%s", tt.args.license.GetAppSlug())),
+				}).
+				WithCompleteResponse(consumer.Response{
+					Status: http.StatusUnauthorized,
+				}).
+				ExecuteTest(t, func(mockServer consumer.MockServerConfig) error {
+					// GetLatestLicense resolves the endpoint from the license
+					// wrapper when none is given; point it at the mock server.
+					got, err := license.GetLatestLicense(tt.args.license, fmt.Sprintf("http://%s:%d", mockServer.Host, mockServer.Port))
+					if (err != nil) != tt.wantErr {
+						t.Errorf("GetLatestLicense() error = %v, wantErr %v", err, tt.wantErr)
+					}
 
-				return nil
-			}); err != nil {
-				t.Fatalf("Error on Verify: %v", err)
+					if !reflect.DeepEqual(got, tt.want) {
+						t.Errorf("GetLatestLicense() got = %v, want %v", got, tt.want)
+					}
+
+					return nil
+				})
+			if err != nil {
+				t.Fatalf("Error on ExecuteTest: %v", err)
 			}
 		})
 	}

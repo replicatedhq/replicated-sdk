@@ -5,14 +5,25 @@ include Makefile.build.mk
 test-unit:
 	CGO_ENABLED=1 go test -v $(TEST_BUILDFLAGS) -race ./pkg/... ./cmd/...
 
-.PHONY: test-pact
-test-pact:
-	@echo "Running Pact tests..."
-	@if ! command -v pact-mock-service &> /dev/null; then \
-		echo "The 'pact-mock-service' command is not found on your PATH. Please install the CLI from the releases page in https://github.com/pact-foundation/pact-ruby-standalone."; \
-	else \
-		go test -count=1 -v ./pact/... -tags "$(BUILDTAGS)"; \
+# pact-go v2 runs its mock server in-process via the libpact_ffi native
+# library (cgo), replacing pact-go v1's dependency on the Ruby
+# pact-mock-service CLI. The library is provisioned by the pact-go CLI at
+# the version pinned in go.mod, following the install flow documented in
+# https://github.com/pact-foundation/pact-go#installation.
+PACT_FFI_DIR ?= $(HOME)/.pact/lib
+PACT_GO_VERSION = $(shell go list -m -f '{{.Version}}' github.com/pact-foundation/pact-go/v2)
+
+.PHONY: get-pact-ffi
+get-pact-ffi:
+	@if [ ! -f "$(PACT_FFI_DIR)/libpact_ffi.so" ]; then \
+		echo "Installing libpact_ffi (pact-go $(PACT_GO_VERSION)) into $(PACT_FFI_DIR)..."; \
+		go run github.com/pact-foundation/pact-go/v2@$(PACT_GO_VERSION) install --libDir "$(PACT_FFI_DIR)"; \
 	fi
+
+.PHONY: test-pact
+test-pact: get-pact-ffi
+	@echo "Running Pact tests..."
+	CGO_ENABLED=1 CGO_LDFLAGS="-L$(PACT_FFI_DIR) -Wl,-rpath,$(PACT_FFI_DIR)" go test -count=1 -v ./pact/...
 
 .PHONY: test
 test: test-unit test-pact
