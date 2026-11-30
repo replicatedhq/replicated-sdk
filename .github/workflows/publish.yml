@@ -123,7 +123,7 @@ jobs:
         with:
           profile: publish
       - name: Load library credentials
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.1
         with:
           export-env: true
         env:
@@ -132,7 +132,7 @@ jobs:
           LIBRARY_PASSWORD: "op://4r7lasfjeevrao4qi4wsqgnn6e/Replicated SDK Publish/staging_library_password"
       - name: Load prerelease image credentials
         if: contains(github.ref_name, '-')
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.1
         with:
           export-env: true
         env:
@@ -227,7 +227,7 @@ jobs:
         with:
           profile: publish
       - name: Load library credentials
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.1
         with:
           export-env: true
         env:
@@ -236,7 +236,7 @@ jobs:
           LIBRARY_PASSWORD: "op://4r7lasfjeevrao4qi4wsqgnn6e/Replicated SDK Publish/library_password"
       - name: Load prerelease image credentials
         if: contains(github.ref_name, '-')
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.1
         with:
           export-env: true
         env:

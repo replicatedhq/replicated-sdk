@@ -58,7 +58,7 @@ jobs:
         with:
           profile: build
       - name: Load Replicated credentials
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.1
         with:
           export-env: true
         env:

@@ -36,7 +36,7 @@ jobs:
         with:
           profile: e2e
       - name: Load Replicated credentials
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.1
         with:
           export-env: true
         env:
@@ -69,7 +69,7 @@ jobs:
         run: |
           curl -fsSL "$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/replicatedhq/replicated/releases/latest | jq -r '.assets[] | select(.name | endswith("_linux_amd64.tar.gz")) | .browser_download_url')" | sudo tar -xz -C /usr/local/bin replicated
       - name: Load Replicated credentials
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.1
         with:
           export-env: true
         env:
