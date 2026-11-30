@@ -1,11 +1,12 @@
 package helm
 
 import (
+	"fmt"
 	"os"
 
 	"github.com/pkg/errors"
 	"helm.sh/helm/v4/pkg/action"
-	"helm.sh/helm/v4/pkg/release"
+	releasev1 "helm.sh/helm/v4/pkg/release/v1"
 	"helm.sh/helm/v4/pkg/storage/driver"
 )
 
@@ -29,7 +30,7 @@ func GetHelmDriver() string {
 	return os.Getenv("HELM_DRIVER")
 }
 
-func GetReleaseHistory() ([]*release.Release, error) {
+func GetReleaseHistory() ([]*releasev1.Release, error) {
 	client := action.NewHistory(cfg)
 	releases, err := client.Run(GetReleaseName())
 	if err != nil {
@@ -39,18 +40,39 @@ func GetReleaseHistory() ([]*release.Release, error) {
 		return nil, errors.Wrap(err, "failed to list releases")
 	}
 
-	return releases, nil
+	// client.Run returns the release.Releaser interface. Helm's storage
+	// drivers always decode into the concrete *releasev1.Release.
+	v1Releases := make([]*releasev1.Release, 0, len(releases))
+	for _, r := range releases {
+		v1Release, ok := r.(*releasev1.Release)
+		if !ok {
+			return nil, fmt.Errorf("unexpected helm release type %T", r)
+		}
+		v1Releases = append(v1Releases, v1Release)
+	}
+
+	return v1Releases, nil
 }
 
-func GetRelease(releaseName string) (*release.Release, error) {
+func GetRelease(releaseName string) (*releasev1.Release, error) {
 	client := action.NewGet(cfg)
-	release, err := client.Run(releaseName)
+	rel, err := client.Run(releaseName)
 	if err != nil {
 		if errors.Cause(err) == driver.ErrReleaseNotFound {
 			return nil, nil
 		}
 		return nil, errors.Wrap(err, "failed to get release")
 	}
+	if rel == nil {
+		return nil, nil
+	}
 
-	return release, nil
+	// client.Run returns the release.Releaser interface. Helm's storage
+	// drivers always decode into the concrete *releasev1.Release.
+	v1Release, ok := rel.(*releasev1.Release)
+	if !ok {
+		return nil, fmt.Errorf("unexpected helm release type %T", rel)
+	}
+
+	return v1Release, nil
 }
