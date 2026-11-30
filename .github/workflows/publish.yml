@@ -18,7 +18,7 @@ jobs:
   publish-pact:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -45,7 +45,7 @@ jobs:
       previous-tag: ${{ steps.get-tags.outputs.previous-tag }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7.0.1
 
       - name: Get tags
         id: get-tags
@@ -103,7 +103,7 @@ jobs:
           - {name: ubuntu-24.04, arch: amd64}
           - {name: ubuntu-24.04-arm, arch: arm64}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/build-securebuild-package-locally
         with:
           arch: ${{ matrix.runner.arch }}
@@ -117,7 +117,7 @@ jobs:
       DOCKER_CONFIG: ${{ github.workspace }}/bin/sdk-docker
       RELEASE_VERSION: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
 
       - uses: ./.github/actions/setup-sdk-tools
         with:
@@ -221,7 +221,7 @@ jobs:
       DOCKER_CONFIG: ${{ github.workspace }}/bin/sdk-docker
       RELEASE_VERSION: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
 
       - uses: ./.github/actions/setup-sdk-tools
         with:
