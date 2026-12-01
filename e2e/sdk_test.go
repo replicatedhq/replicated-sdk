@@ -841,7 +841,9 @@ spec:
 	}
 	fmt.Println("Verified: instance tags endpoint returns 422 in read-only mode")
 
-	// Check SDK logs for any RBAC errors
+	// Check SDK logs for any RBAC errors. Match the Kubernetes apiserver denial
+	// format ("... is forbidden: User ... cannot ...") so unrelated 403s
+	// (e.g. GitHub API rate limiting in the version check) don't fail the test.
 	command = []string{
 		"kubectl", "logs", "deployment/replicated", "--tail=50",
 	}
@@ -851,7 +853,7 @@ spec:
 	}
 	fmt.Println("SDK logs in read-only mode:")
 	fmt.Println(out)
-	if strings.Contains(out, "forbidden") || strings.Contains(out, "Forbidden") {
+	if strings.Contains(out, " is forbidden: ") {
 		return fmt.Errorf("SDK logs contain RBAC forbidden errors in read-only mode")
 	}
 
