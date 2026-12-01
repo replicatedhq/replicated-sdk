@@ -43,7 +43,7 @@ jobs:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT }}
           REPLICATED_API_TOKEN: "op://ikfulaksdrbqtjgybu2vkcggeu/Replicated/service_account"
       - name: Create cluster
-        run: replicated cluster create --distribution "$E2E_DISTRIBUTION" --version "$E2E_VERSION" --tag "$CLUSTER_TAG" --wait 15m --output json > "$RUNNER_TEMP/cluster.json"
+        run: replicated cluster create --distribution "$E2E_DISTRIBUTION" --version "$E2E_VERSION" --tag "$CLUSTER_TAG" --wait 30m --output json > "$RUNNER_TEMP/cluster.json"
       - name: Get kubeconfig
         run: |
           mkdir -p bin
