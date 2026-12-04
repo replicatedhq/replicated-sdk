@@ -48,12 +48,17 @@ func Start(params APIServerParams) {
 	log.Println("Replicated version:", buildversion.Version())
 
 	backoffDuration := 10 * time.Second
-	bootstrapFn := func() error {
-		return bootstrap(params)
+	bootstrapFn := func() (struct{}, error) {
+		return struct{}{}, bootstrap(params)
 	}
-	err := backoff.RetryNotify(bootstrapFn, backoff.NewConstantBackOff(backoffDuration), func(err error, d time.Duration) {
-		log.Printf("failed to bootstrap, retrying in %s: %v", d, err)
-	})
+	// WithMaxElapsedTime(0) disables Retry's default 15-minute cap, preserving v4 RetryNotify's unlimited retries.
+	_, err := backoff.Retry(params.Context, bootstrapFn,
+		backoff.WithBackOff(backoff.NewConstantBackOff(backoffDuration)),
+		backoff.WithNotify(func(err error, d time.Duration) {
+			log.Printf("failed to bootstrap, retrying in %s: %v", d, err)
+		}),
+		backoff.WithMaxElapsedTime(0),
+	)
 	if err != nil {
 		log.Fatalf("failed to bootstrap: %v", err)
 	}
