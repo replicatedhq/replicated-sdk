@@ -70,7 +70,7 @@ func (o *Operator) runAppStateMonitor() error {
 		throttled(func() {
 			mtx.Lock()
 			lastHash := hash[appStatus.AppSlug]
-			nextHash, _ := hashstructure.Hash(appStatus, nil)
+			nextHash, _ := hashstructure.Hash(appStatus, hashstructure.FormatV2, nil)
 			hash[appStatus.AppSlug] = nextHash
 			mtx.Unlock()
 			if lastHash != nextHash {
