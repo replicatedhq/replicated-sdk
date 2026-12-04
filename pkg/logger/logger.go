@@ -31,6 +31,12 @@ func SetDebug() {
 	atom.SetLevel(zapcore.DebugLevel)
 }
 
+// Underlying returns the SDK's zap logger, for callers that need to bridge
+// third-party logging APIs onto it.
+func Underlying() *zap.Logger {
+	return log
+}
+
 func Error(err error) {
 	defer log.Sync()
 	sugar := log.Sugar()
