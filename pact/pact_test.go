@@ -5,7 +5,7 @@ import (
 	"path"
 	"testing"
 
-	"github.com/pact-foundation/pact-go/dsl"
+	"github.com/pact-foundation/pact-go/v2/dsl"
 )
 
 var (
