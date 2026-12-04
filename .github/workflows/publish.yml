@@ -18,8 +18,8 @@ jobs:
   publish-pact:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version-file: go.mod
       - uses: replicatedhq/action-install-pact@main
@@ -45,7 +45,7 @@ jobs:
       previous-tag: ${{ steps.get-tags.outputs.previous-tag }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7.0.1
 
       - name: Get tags
         id: get-tags
@@ -103,7 +103,7 @@ jobs:
           - {name: ubuntu-24.04, arch: amd64}
           - {name: ubuntu-24.04-arm, arch: arm64}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/build-securebuild-package-locally
         with:
           arch: ${{ matrix.runner.arch }}
@@ -117,13 +117,13 @@ jobs:
       DOCKER_CONFIG: ${{ github.workspace }}/bin/sdk-docker
       RELEASE_VERSION: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
 
       - uses: ./.github/actions/setup-sdk-tools
         with:
           profile: publish
       - name: Load library credentials
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.2
         with:
           export-env: true
         env:
@@ -132,7 +132,7 @@ jobs:
           LIBRARY_PASSWORD: "op://4r7lasfjeevrao4qi4wsqgnn6e/Replicated SDK Publish/staging_library_password"
       - name: Load prerelease image credentials
         if: contains(github.ref_name, '-')
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.2
         with:
           export-env: true
         env:
@@ -143,7 +143,7 @@ jobs:
           COSIGN_PASSWORD: "op://4r7lasfjeevrao4qi4wsqgnn6e/Replicated-SDK-Staging-Cosign.key/password"
       - name: Log in to index.docker.io
         if: contains(github.ref_name, '-')
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4.8.0
         with:
           registry: index.docker.io
           username: ${{ env.DOCKERHUB_USERNAME }}
@@ -169,7 +169,7 @@ jobs:
           done
       - name: Log in to registry.staging.replicated.com
         if: contains(github.ref_name, '-')
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4.8.0
         with:
           registry: registry.staging.replicated.com
           username: ${{ env.LIBRARY_USERNAME }}
@@ -221,13 +221,13 @@ jobs:
       DOCKER_CONFIG: ${{ github.workspace }}/bin/sdk-docker
       RELEASE_VERSION: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7.0.1
 
       - uses: ./.github/actions/setup-sdk-tools
         with:
           profile: publish
       - name: Load library credentials
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.2
         with:
           export-env: true
         env:
@@ -236,7 +236,7 @@ jobs:
           LIBRARY_PASSWORD: "op://4r7lasfjeevrao4qi4wsqgnn6e/Replicated SDK Publish/library_password"
       - name: Load prerelease image credentials
         if: contains(github.ref_name, '-')
-        uses: 1password/load-secrets-action@v2
+        uses: 1password/load-secrets-action@v5.0.2
         with:
           export-env: true
         env:
@@ -247,7 +247,7 @@ jobs:
           COSIGN_PASSWORD: "op://4r7lasfjeevrao4qi4wsqgnn6e/Replicated-SDK-Production-Cosign.key/password"
       - name: Log in to index.docker.io
         if: contains(github.ref_name, '-')
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4.8.0
         with:
           registry: index.docker.io
           username: ${{ env.DOCKERHUB_USERNAME }}
@@ -273,7 +273,7 @@ jobs:
           done
       - name: Log in to registry.replicated.com
         if: contains(github.ref_name, '-')
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4.8.0
         with:
           registry: registry.replicated.com
           username: ${{ env.LIBRARY_USERNAME }}
