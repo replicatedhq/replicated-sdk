@@ -23,6 +23,15 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: replicatedhq/action-install-pact@main
+      - name: Install Pact FFI library
+        # pact-go v2 links libpact_ffi via cgo; the standalone package only
+        # ships the Ruby CLI tools, so install the pinned FFI shared library
+        # (version required by pact-go/v2 v2.9.1) onto the cgo search path.
+        run: |
+          curl -sSfL -o /tmp/pact_ffi.tar.xz https://github.com/pact-foundation/pact-reference/releases/download/pact_ffi-v0.5.12/pact_ffi-x86_64-unknown-linux-gnu.tar.xz
+          echo "254c76435c290dd74fc16505c3f3aaafd5bb5cf1aeb6104e8f47b32b73d2e881  /tmp/pact_ffi.tar.xz" | sha256sum -c -
+          sudo tar -xJf /tmp/pact_ffi.tar.xz -C /usr/local/lib --strip-components=1 pact_ffi-x86_64-unknown-linux-gnu/libpact_ffi.so
+          sudo ldconfig /usr/local/lib
       - name: Run pact tests
         run: make test-pact
       - name: Publish pact

@@ -6,12 +6,14 @@ test-unit:
 	CGO_ENABLED=1 go test -v $(TEST_BUILDFLAGS) -race ./pkg/... ./cmd/...
 
 .PHONY: test-pact
+# pact-go v2 is a cgo module that links against libpact_ffi; override the
+# CGO_ENABLED=0 exported by Makefile.build.mk so the pact tests can build.
 test-pact:
 	@echo "Running Pact tests..."
 	@if ! command -v pact-mock-service &> /dev/null; then \
 		echo "The 'pact-mock-service' command is not found on your PATH. Please install the CLI from the releases page in https://github.com/pact-foundation/pact-ruby-standalone."; \
 	else \
-		go test -count=1 -v ./pact/... -tags "$(BUILDTAGS)"; \
+		CGO_ENABLED=1 go test -count=1 -v ./pact/... -tags "$(BUILDTAGS)"; \
 	fi
 
 .PHONY: test

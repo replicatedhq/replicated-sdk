@@ -7,7 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/pact-foundation/pact-go/dsl"
+	"github.com/pact-foundation/pact-go/v2/consumer"
+	"github.com/pact-foundation/pact-go/v2/matchers"
 	"github.com/replicatedhq/kotskinds/apis/kots/v1beta1"
 	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
 	"github.com/replicatedhq/replicated-sdk/pkg/license"
@@ -55,7 +56,7 @@ func TestGetLatestLicense(t *testing.T) {
 	tests := []struct {
 		name            string
 		args            args
-		pactInteraction func()
+		pactInteraction func(p *consumer.V2HTTPMockProvider) *consumer.V2InteractionWithResponse
 		want            *license.LicenseData
 		wantErr         bool
 	}{
@@ -101,24 +102,23 @@ func TestGetLatestLicense(t *testing.T) {
 					Spec: v1beta1.LicenseSpec{
 						LicenseID: "not-a-customer-license",
 						AppSlug:   "replicated-sdk-license-app",
-						Endpoint:  fmt.Sprintf("http://%s:%d", pact.Host, pact.Server.Port),
 					},
 				}},
 			},
-			pactInteraction: func() {
-				pact.
+			pactInteraction: func(p *consumer.V2HTTPMockProvider) *consumer.V2InteractionWithResponse {
+				return p.
 					AddInteraction().
 					Given("License does not exist and app exists").
 					UponReceiving("A request to get the latest license").
-					WithRequest(dsl.Request{
+					WithCompleteRequest(consumer.Request{
 						Method: http.MethodGet,
-						Headers: dsl.MapMatcher{
-							"User-Agent":    dsl.String("Replicated-SDK/v0.0.0-unknown"),
-							"Authorization": dsl.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", "not-a-customer-license", "not-a-customer-license"))))),
+						Headers: matchers.MapMatcher{
+							"User-Agent":    matchers.String("Replicated-SDK/v0.0.0-unknown"),
+							"Authorization": matchers.String(fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", "not-a-customer-license", "not-a-customer-license"))))),
 						},
-						Path: dsl.String(fmt.Sprintf("/license/%s", "replicated-sdk-license-app")),
+						Path: matchers.String(fmt.Sprintf("/license/%s", "replicated-sdk-license-app")),
 					}).
-					WillRespondWith(dsl.Response{
+					WithCompleteResponse(consumer.Response{
 						Status: http.StatusUnauthorized,
 					})
 			},
@@ -223,8 +223,14 @@ func TestGetLatestLicense(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tt.pactInteraction()
-			if err := pact.Verify(func() error {
+			mockProvider := newPact(t)
+
+			err := tt.pactInteraction(mockProvider).ExecuteTest(t, func(mockServer consumer.MockServerConfig) error {
+				// The endpoint argument is empty, so GetLatestLicense falls
+				// back to the license's own endpoint; point it at the mock
+				// server, whose address is only known inside this callback.
+				tt.args.license.V1.Spec.Endpoint = fmt.Sprintf("http://%s:%d", mockServer.Host, mockServer.Port)
+
 				got, err := license.GetLatestLicense(tt.args.license, tt.args.endpoint)
 				if (err != nil) != tt.wantErr {
 					t.Errorf("GetLatestLicense() error = %v, wantErr %v", err, tt.wantErr)
@@ -235,7 +241,8 @@ func TestGetLatestLicense(t *testing.T) {
 				}
 
 				return nil
-			}); err != nil {
+			})
+			if err != nil {
 				t.Fatalf("Error on Verify: %v", err)
 			}
 		})
