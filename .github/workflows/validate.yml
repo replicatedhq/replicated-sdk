@@ -43,6 +43,11 @@ jobs:
 
   build-packages:
     runs-on: ubuntu-24.04
+    # The setup-melange action installs qemu via apt-get, which can hang on
+    # a stalled mirror fetch; bound the job so a hang fails fast instead of
+    # burning the 6h platform maximum and cascade-skipping build/e2e/scan.
+    # Healthy runs complete in about 2 minutes.
+    timeout-minutes: 30
     strategy:
       matrix:
         arch: [amd64]
