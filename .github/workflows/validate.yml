@@ -46,9 +46,14 @@ jobs:
   build:
     needs: build-packages
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     env:
-      IMAGE_REPOSITORY: automated-${{ github.run_id }}-${{ github.run_attempt }}/replicated-image/replicated-sdk
-      CHART_REPOSITORY: oci://ttl.sh/automated-${{ github.run_id }}-${{ github.run_attempt }}/replicated-chart
+      IMAGE_REPOSITORY: replicatedhq/replicated-sdk-ci/image
+      IMAGE_TAG: run-${{ github.run_id }}-${{ github.run_attempt }}
+      CHART_REPOSITORY: oci://ghcr.io/replicatedhq/replicated-sdk-ci
+      CHART_VERSION: 0.0.${{ github.run_id }}-${{ github.run_attempt }}
       CHANNEL_NAME: automated-${{ github.run_id }}-${{ github.run_attempt }}
     outputs:
       distributions: ${{ steps.distributions.outputs.result }}
@@ -68,19 +73,27 @@ jobs:
         uses: ./.github/actions/build-securebuild-image-locally
         with:
           config: securebuild/image/apko.yaml
-          image-name: ttl.sh/${{ env.IMAGE_REPOSITORY }}:24h
+          image-name: ghcr.io/${{ env.IMAGE_REPOSITORY }}:${{ env.IMAGE_TAG }}
           archs: amd64
           keyring: ./melange-amd64.rsa.pub
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | helm registry login ghcr.io --username '${{ github.actor }}' --password-stdin
+          echo "$GHCR_TOKEN" | docker login ghcr.io --username '${{ github.actor }}' --password-stdin
       - name: Prepare test charts
         run: |
           cp -R chart "$RUNNER_TEMP/sdk-chart"
-          sed -e 's/registry: proxy.replicated.com/registry: ttl.sh/' -e "s|repository: \"library/replicated-sdk-image\"|repository: \"$IMAGE_REPOSITORY\"|" -e 's/tag: "1.0.0"/tag: "24h"/' chart/values.yaml > "$RUNNER_TEMP/sdk-chart/values.yaml"
+          sed -e 's/registry: proxy.replicated.com/registry: ghcr.io/' -e "s|repository: \"library/replicated-sdk-image\"|repository: \"$IMAGE_REPOSITORY\"|" -e "s/tag: \"1.0.0\"/tag: \"$IMAGE_TAG\"/" chart/values.yaml > "$RUNNER_TEMP/sdk-chart/values.yaml"
           cp -R test-chart "$RUNNER_TEMP/test-chart"
-          sed "s|CHART_REPOSITORY|$CHART_REPOSITORY|" e2e/chart-dependency.yaml >> "$RUNNER_TEMP/test-chart/Chart.yaml"
+          sed -e "s|CHART_REPOSITORY|$CHART_REPOSITORY|" -e "s/version: 1.0.0/version: $CHART_VERSION/" e2e/chart-dependency.yaml >> "$RUNNER_TEMP/test-chart/Chart.yaml"
       - name: Publish test chart
         run: |
-          helm package "$RUNNER_TEMP/sdk-chart" --destination "$RUNNER_TEMP"
-          helm push "$RUNNER_TEMP/replicated-1.0.0.tgz" "$CHART_REPOSITORY"
+          helm package "$RUNNER_TEMP/sdk-chart" --version "$CHART_VERSION" --destination "$RUNNER_TEMP"
+          helm push "$RUNNER_TEMP/replicated-$CHART_VERSION.tgz" "$CHART_REPOSITORY"
           helm dependency update "$RUNNER_TEMP/test-chart"
           helm package "$RUNNER_TEMP/test-chart" --destination "$RUNNER_TEMP"
       - name: Create test release
@@ -99,12 +112,13 @@ jobs:
           jq -n \
             --arg repository "$IMAGE_REPOSITORY" \
             --arg chart "$CHART_REPOSITORY" \
+            --arg tag "$IMAGE_TAG" \
             --arg channel "$CHANNEL_NAME" \
-            --arg digest "$(crane digest --platform linux/amd64 "ttl.sh/$IMAGE_REPOSITORY:24h")" \
+            --arg digest "$(crane digest --platform linux/amd64 "ghcr.io/$IMAGE_REPOSITORY:$IMAGE_TAG")" \
             --arg appID "$(replicated app ls | awk '$(NF-1)=="replicated-sdk-e2e" {print $1}')" \
             --slurpfile customer "$RUNNER_TEMP/customer.json" \
             --slurpfile distributions "$RUNNER_TEMP/distributions.json" \
-            '{imageRegistry:"ttl.sh",imageRepository:$repository,imageTag:"24h",imageDigest:$digest,chart:$chart,channelSlug:$channel,appID:$appID,customerID:$customer[0].id,licenseID:$customer[0].installationId,distributions:$distributions[0]}' > build-info.json
+            '{imageRegistry:"ghcr.io",imageRepository:$repository,imageTag:$tag,imageDigest:$digest,chart:$chart,channelSlug:$channel,appID:$appID,customerID:$customer[0].id,licenseID:$customer[0].installationId,distributions:$distributions[0]}' > build-info.json
 
       - name: Extract distributions for matrix
         id: distributions
