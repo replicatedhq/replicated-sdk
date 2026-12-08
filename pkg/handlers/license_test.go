@@ -17,7 +17,14 @@ import (
 
 func TestGetLicenseInfoInstalledLicense(t *testing.T) {
 	t.Setenv("DISABLE_OUTBOUND_CONNECTIONS", "true")
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "missing"))
 	t.Cleanup(func() { store.SetStore(nil) })
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("air-gap license info unexpectedly contacted the upstream server")
+		http.Error(w, "unexpected upstream request", http.StatusBadGateway)
+	}))
+	t.Cleanup(upstream.Close)
 
 	for _, version := range []string{"v1beta1", "v1beta2"} {
 		for _, tc := range []struct {
@@ -33,7 +40,7 @@ func TestGetLicenseInfoInstalledLicense(t *testing.T) {
 			t.Run(version+"/"+tc.name, func(t *testing.T) {
 				license, err := sdklicense.LoadLicenseFromBytes([]byte(licenseInfoTestDocument(version, tc.fields)))
 				require.NoError(t, err)
-				store.InitInMemory(store.InitInMemoryStoreOptions{License: license, ReplicatedAppEndpoint: "http://unused.invalid"})
+				store.InitInMemory(store.InitInMemoryStoreOptions{License: license, ReplicatedAppEndpoint: upstream.URL})
 
 				response := httptest.NewRecorder()
 				GetLicenseInfo(response, httptest.NewRequest(http.MethodGet, "/api/v1/license/info", nil))
