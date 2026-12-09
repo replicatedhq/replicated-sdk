@@ -15,6 +15,11 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
+const (
+	instanceTagDataHeader = "X-Replicated-InstanceTagData"
+	upstreamHeaderLimit   = 128 * 1024
+)
+
 func InjectInstanceDataPayload(reqPayload map[string]interface{}, instanceData *types.InstanceData) error {
 	payload, err := GetInstanceDataPayload(instanceData)
 	if err != nil {
@@ -66,6 +71,46 @@ func InjectInstanceDataHeaders(req *http.Request, instanceData *types.InstanceDa
 	for key, value := range headers {
 		req.Header.Set(key, value)
 	}
+
+	if req.Header.Get(instanceTagDataHeader) != "" && requestHeaderListSize(req) > upstreamHeaderLimit {
+		req.Header.Del(instanceTagDataHeader)
+		logger.Warnf("omitting instance tags to stay within the %d-byte upstream request header limit", upstreamHeaderLimit)
+	}
+}
+
+func requestHeaderListSize(req *http.Request) int {
+	authority := req.Host
+	if authority == "" {
+		authority = req.URL.Host
+	}
+	size := headerFieldSize(":authority", authority) +
+		headerFieldSize(":method", req.Method) +
+		headerFieldSize(":path", req.URL.RequestURI()) +
+		headerFieldSize(":scheme", req.URL.Scheme)
+
+	for name, values := range req.Header {
+		for _, value := range values {
+			size += headerFieldSize(name, value)
+		}
+	}
+
+	// Include headers that Go's transport can add when sending the request.
+	if req.ContentLength >= 0 {
+		size += headerFieldSize("content-length", strconv.FormatInt(req.ContentLength, 10))
+	}
+	if req.Header.Get("Accept-Encoding") == "" {
+		size += headerFieldSize("accept-encoding", "gzip")
+	}
+	if _, ok := req.Header["User-Agent"]; !ok {
+		size += headerFieldSize("user-agent", "Go-http-client/2.0")
+	}
+
+	return size
+}
+
+func headerFieldSize(name, value string) int {
+	// HTTP/2 accounts for the uncompressed name and value plus 32 bytes per field.
+	return len(name) + len(value) + 32
 }
 
 func GetInstanceDataHeaders(instanceData *types.InstanceData) map[string]string {
@@ -108,9 +153,9 @@ func GetInstanceDataHeaders(instanceData *types.InstanceData) map[string]string 
 	if !instanceData.Tags.IsEmpty() {
 		b64, err := instanceData.Tags.MarshalBase64()
 		if err != nil {
-			logger.Errorf("Failed to base64 encode instance tags into headers: %v: %v", instanceData.Tags, err)
+			logger.Warnf("omitting instance tags from the request: %v", err)
 		} else {
-			headers["X-Replicated-InstanceTagData"] = string(b64)
+			headers[instanceTagDataHeader] = string(b64)
 		}
 	}
 

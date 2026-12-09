@@ -23,8 +23,12 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
-// Limit the extra Kubernetes work on interactive SDK requests as a single budget.
-const requestRolloutCheckTimeout = 500 * time.Millisecond
+const (
+	// Interactive SDK requests have a shorter budget for optional rollout checks.
+	requestRolloutCheckTimeout = 500 * time.Millisecond
+	// Scheduled reports verify the revision while holding the report mutex.
+	sendRolloutCheckTimeout = 5 * time.Second
+)
 
 var instanceDataMtx sync.Mutex
 
@@ -40,7 +44,9 @@ func SendInstanceData(clientset kubernetes.Interface, sdkStore store.Store) erro
 	defer instanceDataMtx.Unlock()
 
 	instanceData := getInstanceData(sdkStore, clientset)
-	current, err := isCurrentDeploymentPod(context.Background(), clientset, sdkStore.GetNamespace(), os.Getenv("REPLICATED_POD_NAME"))
+	ctx, cancel := context.WithTimeout(context.Background(), sendRolloutCheckTimeout)
+	current, err := isCurrentDeploymentPod(ctx, clientset, sdkStore.GetNamespace(), os.Getenv("REPLICATED_POD_NAME"))
+	cancel()
 	if err != nil {
 		return errors.Wrap(err, "failed to check if can report")
 	}

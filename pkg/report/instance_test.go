@@ -304,7 +304,7 @@ func (transport rolloutTestTransport) RoundTrip(r *http.Request) (*http.Response
 	return transport(r)
 }
 
-func TestRolloutCheckTimeoutPreservesRequestIdentity(t *testing.T) {
+func TestRolloutCheckTimeouts(t *testing.T) {
 	const namespace = "test-namespace"
 	t.Setenv("IS_HELM_MANAGED", "true")
 	t.Setenv("REPLICATED_POD_NAME", "sdk-pod")
@@ -318,6 +318,9 @@ func TestRolloutCheckTimeoutPreservesRequestIdentity(t *testing.T) {
 		Namespace:       namespace,
 		ChannelID:       "channel",
 		ChannelSequence: 42,
+		License: licensewrapper.LicenseWrapper{V1: &v1beta1.License{
+			Spec: v1beta1.LicenseSpec{LicenseID: "license", LicenseType: "dev"},
+		}},
 	})
 
 	type lookup struct {
@@ -327,6 +330,7 @@ func TestRolloutCheckTimeoutPreservesRequestIdentity(t *testing.T) {
 	}
 	deploymentLookup := make(chan lookup, 1)
 	podLookup := make(chan lookup, 1)
+	simulatePodTimeout := false
 	transport := rolloutTestTransport(func(request *http.Request) (*http.Response, error) {
 		status, body := http.StatusOK, ""
 		switch request.URL.Path {
@@ -347,6 +351,10 @@ func TestRolloutCheckTimeoutPreservesRequestIdentity(t *testing.T) {
 			if !ok {
 				return nil, errors.New("missing pod lookup deadline")
 			}
+			if simulatePodTimeout {
+				podLookup <- lookup{deadline: deadline, err: context.DeadlineExceeded}
+				return nil, context.DeadlineExceeded
+			}
 			<-request.Context().Done()
 			podLookup <- lookup{deadline: deadline, err: request.Context().Err()}
 			return nil, request.Context().Err()
@@ -364,18 +372,34 @@ func TestRolloutCheckTimeoutPreservesRequestIdentity(t *testing.T) {
 	clientset, err := kubernetes.NewForConfigAndClient(&rest.Config{Host: "http://127.0.0.1"}, &http.Client{Transport: transport})
 	require.NoError(t, err)
 
-	request := httptest.NewRequest(http.MethodPost, "/application/custom-metrics", nil)
-	InjectInstanceDataHeaders(request, getInteractiveInstanceData(store.GetStore(), clientset))
+	checkDeadline := func(t *testing.T, maxBudget time.Duration) time.Duration {
+		t.Helper()
+		require.Len(t, deploymentLookup, 1)
+		require.Len(t, podLookup, 1)
+		deployment, pod := <-deploymentLookup, <-podLookup
+		require.False(t, deployment.deadline.IsZero())
+		require.Positive(t, deployment.budget)
+		require.LessOrEqual(t, deployment.budget, maxBudget)
+		require.Equal(t, deployment.deadline, pod.deadline)
+		require.ErrorIs(t, pod.err, context.DeadlineExceeded)
+		return deployment.budget
+	}
 
-	require.Len(t, deploymentLookup, 1)
-	require.Len(t, podLookup, 1)
-	deployment, pod := <-deploymentLookup, <-podLookup
-	require.False(t, deployment.deadline.IsZero())
-	require.Positive(t, deployment.budget)
-	require.LessOrEqual(t, deployment.budget, 500*time.Millisecond)
-	require.Equal(t, deployment.deadline, pod.deadline)
-	require.ErrorIs(t, pod.err, context.DeadlineExceeded)
-	require.Equal(t, "instance", request.Header.Get("X-Replicated-InstanceID"))
-	require.Equal(t, "cluster", request.Header.Get("X-Replicated-ClusterID"))
-	require.Empty(t, request.Header.Values("X-Replicated-DownstreamChannelSequence"))
+	t.Run("interactive timeout preserves instance identity", func(t *testing.T) {
+		request := httptest.NewRequest(http.MethodPost, "/application/custom-metrics", nil)
+		InjectInstanceDataHeaders(request, getInteractiveInstanceData(store.GetStore(), clientset))
+
+		checkDeadline(t, 500*time.Millisecond)
+		require.Equal(t, "instance", request.Header.Get("X-Replicated-InstanceID"))
+		require.Equal(t, "cluster", request.Header.Get("X-Replicated-ClusterID"))
+		require.Empty(t, request.Header.Values("X-Replicated-DownstreamChannelSequence"))
+	})
+
+	t.Run("scheduled timeout returns an error and releases the report lock", func(t *testing.T) {
+		simulatePodTimeout = true
+		require.ErrorIs(t, SendInstanceData(clientset, store.GetStore()), context.DeadlineExceeded)
+		require.Greater(t, checkDeadline(t, 5*time.Second), 500*time.Millisecond)
+		require.True(t, instanceDataMtx.TryLock())
+		instanceDataMtx.Unlock()
+	})
 }

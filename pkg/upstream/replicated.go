@@ -67,12 +67,13 @@ func GetUpdates(sdkStore store.Store, wrapper licensewrapper.LicenseWrapper, cur
 	req.Header.Set("Authorization", fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", wrapper.GetLicenseID(), wrapper.GetLicenseID())))))
 	req.Header.Set("Content-Type", "application/json")
 
-	report.InjectInstanceDataHeaders(req, instanceData)
-
 	if instanceData.OmitReleaseMetadata {
-		// Pending releases uses the installed sequence to filter semver updates.
-		// Without an instance ID the endpoint skips its reporting side effect.
+		// Include the sequence used for semver filtering in the header budget.
 		req.Header.Set("X-Replicated-DownstreamChannelSequence", strconv.FormatInt(instanceData.ChannelSequence, 10))
+	}
+	report.InjectInstanceDataHeaders(req, instanceData)
+	if instanceData.OmitReleaseMetadata {
+		// Without an instance ID the endpoint skips its reporting side effect.
 		req.Header.Del("X-Replicated-InstanceID")
 	}
 
