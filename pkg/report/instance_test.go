@@ -3,6 +3,7 @@ package report
 import (
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/golang/mock/gomock"
@@ -15,6 +16,7 @@ import (
 	mock_store "github.com/replicatedhq/replicated-sdk/pkg/store/mock"
 	"github.com/replicatedhq/replicated-sdk/pkg/util"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 )
@@ -138,6 +140,86 @@ func Test_SendInstanceData(t *testing.T) {
 				req.Equal("received instance data", respRecorder.Body.String())
 			} else {
 				req.Equal("", respRecorder.Body.String())
+			}
+		})
+	}
+}
+
+func TestRolloutReleaseHeaders(t *testing.T) {
+	const (
+		namespace = "test-namespace"
+		podName   = "sdk-pod"
+		rsName    = "sdk-replicaset"
+		checksum  = "checksum/replicated-secret"
+	)
+
+	tests := []struct {
+		name               string
+		deploymentRevision string
+		podRevision        string
+		podChecksum        string
+		channelSequence    int64
+		wantReleaseHeaders bool
+	}{
+		{
+			name: "current pod reports its release", deploymentRevision: "2", podRevision: "2",
+			podChecksum: "current", channelSequence: 42, wantReleaseHeaders: true,
+		},
+		{
+			name: "old pod can report metrics without stale release headers", deploymentRevision: "2", podRevision: "1",
+			podChecksum: "current", channelSequence: 41,
+		},
+		{
+			name: "old config is skipped before the deployment revision changes", deploymentRevision: "1", podRevision: "1",
+			podChecksum: "previous", channelSequence: 41,
+		},
+		{
+			name: "the current pod after a rollback can report an earlier release", deploymentRevision: "3", podRevision: "3",
+			podChecksum: "current", channelSequence: 41, wantReleaseHeaders: true,
+		},
+		{
+			name: "a missing ReplicaSet does not interrupt the request", deploymentRevision: "2",
+			podChecksum: "current", channelSequence: 42,
+		},
+	}
+
+	previousStore := store.GetStore()
+	t.Cleanup(func() { store.SetStore(previousStore) })
+
+	t.Setenv("IS_HELM_MANAGED", "true")
+	t.Setenv("REPLICATED_POD_NAME", podName)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			deployment := k8sutil.CreateTestDeployment(util.GetReplicatedDeploymentName(), namespace, tt.deploymentRevision, nil)
+			deployment.Spec.Template.Annotations = map[string]string{checksum: "current"}
+			pod := k8sutil.CreateTestPod(podName, namespace, rsName, nil)
+			pod.Annotations = map[string]string{checksum: tt.podChecksum}
+			objects := []runtime.Object{deployment, pod}
+			if tt.podRevision != "" {
+				objects = append(objects, k8sutil.CreateTestReplicaSet(rsName, namespace, tt.podRevision))
+			}
+			clientset := fake.NewSimpleClientset(objects...)
+			store.InitInMemory(store.InitInMemoryStoreOptions{
+				ReplicatedID:    "cluster",
+				AppID:           "instance",
+				Namespace:       namespace,
+				ChannelID:       "channel",
+				ChannelName:     "Stable",
+				ChannelSequence: tt.channelSequence,
+			})
+
+			request := httptest.NewRequest(http.MethodPost, "/application/custom-metrics", nil)
+			InjectInstanceDataHeaders(request, getInstanceData(store.GetStore(), clientset))
+			require.Equal(t, "instance", request.Header.Get("X-Replicated-InstanceID"))
+			require.Equal(t, "cluster", request.Header.Get("X-Replicated-ClusterID"))
+			if tt.wantReleaseHeaders {
+				require.Equal(t, "channel", request.Header.Get("X-Replicated-DownstreamChannelID"))
+				require.Equal(t, strconv.FormatInt(tt.channelSequence, 10), request.Header.Get("X-Replicated-DownstreamChannelSequence"))
+			} else {
+				require.Empty(t, request.Header.Values("X-Replicated-DownstreamChannelID"))
+				require.Empty(t, request.Header.Values("X-Replicated-DownstreamChannelName"))
+				require.Empty(t, request.Header.Values("X-Replicated-DownstreamChannelSequence"))
 			}
 		})
 	}

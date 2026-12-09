@@ -85,13 +85,15 @@ func GetInstanceDataHeaders(instanceData *types.InstanceData) map[string]string 
 		headers["X-Replicated-AppStatus"] = instanceData.AppStatus
 	}
 
-	if instanceData.ChannelID != "" {
-		headers["X-Replicated-DownstreamChannelID"] = instanceData.ChannelID
-	} else if instanceData.ChannelName != "" {
-		headers["X-Replicated-DownstreamChannelName"] = instanceData.ChannelName
-	}
+	if !instanceData.OmitReleaseMetadata {
+		if instanceData.ChannelID != "" {
+			headers["X-Replicated-DownstreamChannelID"] = instanceData.ChannelID
+		} else if instanceData.ChannelName != "" {
+			headers["X-Replicated-DownstreamChannelName"] = instanceData.ChannelName
+		}
 
-	headers["X-Replicated-DownstreamChannelSequence"] = strconv.FormatInt(instanceData.ChannelSequence, 10)
+		headers["X-Replicated-DownstreamChannelSequence"] = strconv.FormatInt(instanceData.ChannelSequence, 10)
+	}
 
 	if instanceData.K8sDistribution != "" {
 		headers["X-Replicated-K8sDistribution"] = instanceData.K8sDistribution
@@ -122,14 +124,25 @@ func canReport(clientset kubernetes.Interface, namespace string, wrapper license
 		return false, nil
 	}
 
-	deployment, err := clientset.AppsV1().Deployments(namespace).Get(context.TODO(), util.GetReplicatedDeploymentName(), metav1.GetOptions{})
+	return isCurrentDeploymentPod(context.Background(), clientset, namespace, os.Getenv("REPLICATED_POD_NAME"))
+}
+
+func isCurrentDeploymentPod(ctx context.Context, clientset kubernetes.Interface, namespace, podName string) (bool, error) {
+	deployment, err := clientset.AppsV1().Deployments(namespace).Get(ctx, util.GetReplicatedDeploymentName(), metav1.GetOptions{})
 	if err != nil {
 		return false, errors.Wrap(err, "failed to get replicated deployment")
 	}
 
-	pod, err := clientset.CoreV1().Pods(namespace).Get(context.TODO(), os.Getenv("REPLICATED_POD_NAME"), metav1.GetOptions{})
+	pod, err := clientset.CoreV1().Pods(namespace).Get(ctx, podName, metav1.GetOptions{})
 	if err != nil {
 		return false, errors.Wrap(err, "failed to get replicated pod")
+	}
+
+	// Helm updates the Deployment template before its controller updates the revision.
+	// A changed SDK config checksum already identifies the pod's config as superseded.
+	const configChecksum = "checksum/replicated-secret"
+	if want := deployment.Spec.Template.Annotations[configChecksum]; want != "" && pod.Annotations[configChecksum] != want {
+		return false, nil
 	}
 
 	var podRevision int
@@ -138,7 +151,7 @@ func canReport(clientset kubernetes.Interface, namespace string, wrapper license
 			continue
 		}
 
-		replicaSet, err := clientset.AppsV1().ReplicaSets(namespace).Get(context.TODO(), owner.Name, metav1.GetOptions{})
+		replicaSet, err := clientset.AppsV1().ReplicaSets(namespace).Get(ctx, owner.Name, metav1.GetOptions{})
 		if err != nil {
 			return false, errors.Wrapf(err, "failed to get replicaset %s", owner.Name)
 		}
@@ -167,7 +180,7 @@ func canReport(clientset kubernetes.Interface, namespace string, wrapper license
 	if podRevision != deploymentRevision {
 		// don't report from sdk instances that are not associated with the current deployment revision.
 		// this can happen when a rolling update of the replicated deployment is in progress and the pod is terminating.
-		logger.Infof("not reporting from sdk instance with deployment reversion (%d) because a newer deployment reversion (%d) was found", podRevision, deploymentRevision)
+		logger.Infof("not reporting from sdk instance with deployment revision (%d) because a newer deployment revision (%d) was found", podRevision, deploymentRevision)
 		return false, nil
 	}
 

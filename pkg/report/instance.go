@@ -13,6 +13,7 @@ import (
 	"github.com/pkg/errors"
 	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
 	"github.com/replicatedhq/replicated-sdk/pkg/buildversion"
+	"github.com/replicatedhq/replicated-sdk/pkg/helm"
 	"github.com/replicatedhq/replicated-sdk/pkg/k8sutil"
 	"github.com/replicatedhq/replicated-sdk/pkg/logger"
 	meta "github.com/replicatedhq/replicated-sdk/pkg/meta"
@@ -133,6 +134,16 @@ func SendOnlineInstanceData(wrapper licensewrapper.LicenseWrapper, instanceData 
 }
 
 func GetInstanceData(sdkStore store.Store) *types.InstanceData {
+	clientset, err := k8sutil.GetClientset()
+	if err != nil {
+		logger.Debugf("failed to get clientset: %v", err)
+		return getInstanceData(sdkStore, nil)
+	}
+
+	return getInstanceData(sdkStore, clientset)
+}
+
+func getInstanceData(sdkStore store.Store, clientset kubernetes.Interface) *types.InstanceData {
 	r := types.InstanceData{
 		ClusterID:       sdkStore.GetReplicatedID(),
 		InstanceID:      sdkStore.GetAppID(),
@@ -144,26 +155,41 @@ func GetInstanceData(sdkStore store.Store) *types.InstanceData {
 		RunningImages:   sdkStore.GetRunningImages(),
 	}
 
-	clientset, err := k8sutil.GetClientset()
+	podName := os.Getenv("REPLICATED_POD_NAME")
+	checkPodRevision := r.InstanceID != "" && helm.IsHelmManaged() && podName != ""
+	// The license or metrics request can still proceed when we cannot verify that
+	// this pod can report the installed release.
+	r.OmitReleaseMetadata = checkPodRevision
+	if clientset == nil {
+		return &r
+	}
+
+	k8sVersion, err := k8sutil.GetK8sVersion(clientset)
 	if err != nil {
-		logger.Debugf("failed to get clientset: %v", err.Error())
+		logger.Debugf("failed to get k8s version: %v", err)
 	} else {
-		k8sVersion, err := k8sutil.GetK8sVersion(clientset)
+		r.K8sVersion = k8sVersion
+	}
+
+	if distribution := GetDistribution(clientset); distribution != types.UnknownDistribution {
+		r.K8sDistribution = distribution.String()
+	}
+
+	namespace := sdkStore.GetNamespace()
+	if tdata, err := meta.GetInstanceTag(context.TODO(), clientset, namespace); err != nil {
+		logger.Debugf("failed to get instance tag data: %v", err)
+	} else {
+		r.Tags = *tdata
+	}
+
+	if checkPodRevision {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		current, err := isCurrentDeploymentPod(ctx, clientset, namespace, podName)
 		if err != nil {
-			logger.Debugf("failed to get k8s version: %v", err.Error())
-		} else {
-			r.K8sVersion = k8sVersion
+			logger.Debugf("failed to verify SDK pod revision: %v", err)
 		}
-
-		if distribution := GetDistribution(clientset); distribution != types.UnknownDistribution {
-			r.K8sDistribution = distribution.String()
-		}
-
-		if tdata, err := meta.GetInstanceTag(context.TODO(), clientset, sdkStore.GetNamespace()); err != nil {
-			logger.Debugf("failed to get instance tag data: %v", err.Error())
-		} else {
-			r.Tags = *tdata
-		}
+		r.OmitReleaseMetadata = !current
 	}
 
 	return &r
