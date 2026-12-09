@@ -7,7 +7,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: azure/setup-helm@v4
+    - uses: azure/setup-helm@v5
     - name: Install Replicated CLI
       if: inputs.profile == 'build' || inputs.profile == 'e2e'
       shell: bash
@@ -29,7 +29,7 @@ runs:
         curl -fsSL "$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/cli/cli/releases/latest | jq -r '.assets[] | select(.name | endswith("_linux_amd64.tar.gz")) | .browser_download_url')" | sudo tar -xz -C /usr/local/bin --strip-components=2 --wildcards '*/bin/gh'
     - uses: sigstore/cosign-installer@v3
       if: inputs.profile == 'publish'
-    - uses: azure/setup-kubectl@v4
+    - uses: azure/setup-kubectl@v5
       if: inputs.profile == 'e2e'
     - name: Install support-bundle CLI
       if: inputs.profile == 'e2e'
