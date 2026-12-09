@@ -1,0 +1,38 @@
+pkg/handlers/app_test.go
+  s_8decf8f099899d::t_d02f1ef3830195 4,9,14,144-158
+  s_8decf8f099899d::t_66f95c9aca7849 159
+pkg/report/util.go
+  s_8decf8f099899d::t_d02f1ef3830195 18-22,74-113,156,158
+pkg/report/util_test.go
+  s_8decf8f099899d::t_d02f1ef3830195 5-6,15,107-165
+pkg/meta/types/types.go
+  s_8decf8f099899d::t_d02f1ef3830195 10-14,24-29,31,38-46
+  s_8decf8f099899d::t_406c2d2ff620f2 47-48
+pkg/handlers/app.go
+  s_8decf8f099899d::t_d02f1ef3830195 590-594
+pkg/meta/types/types_test.go
+  s_8decf8f099899d::t_d02f1ef3830195 4-6,10,80-96
+  s_8decf8f099899d::t_f148d9ef63f8c2 97
+pkg/report/instance.go
+  s_8decf8f099899d::t_d002f363ef1842 26-31,47-49
+pkg/report/instance_test.go
+  s_8decf8f099899d::t_e4daf71f5beaf9 307,321-323,333,354-357,375-404
+pkg/upstream/replicated.go
+  s_8decf8f099899d::t_2a0141c0ac4203 70-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "892f6fcce96b9f5fdebb8cac20eae85ed04c0560",
+  "prompts": {},
+  "sessions": {
+    "s_8decf8f099899d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a251c0-91ab-7470-8852-ce201ff197bb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Mikhail Swift <mikhail@replicated.com>"
+    }
+  }
+}
