@@ -1,9 +1,13 @@
 package types
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestInstanceTagData(t *testing.T) {
@@ -72,4 +76,22 @@ func TestInstanceTagData(t *testing.T) {
 			tt.assertFn(t, tdata)
 		})
 	}
+}
+
+func TestInstanceTagDataSizeLimit(t *testing.T) {
+	data := InstanceTagData{Force: true, Tags: map[string]string{"key": ""}}
+	emptyJSON, err := json.Marshal(data)
+	require.NoError(t, err)
+
+	data.Tags["key"] = strings.Repeat("x", MaxInstanceTagDataBytes-len(emptyJSON))
+	require.NoError(t, data.ValidateSize())
+	encoded, err := data.MarshalBase64()
+	require.NoError(t, err)
+	require.Len(t, encoded, base64.StdEncoding.EncodedLen(MaxInstanceTagDataBytes))
+
+	// The replacement has the same string length, but JSON escapes it.
+	data.Tags["key"] = "<" + data.Tags["key"][1:]
+	require.ErrorContains(t, data.ValidateSize(), "65536-byte serialized JSON limit")
+	_, err = data.MarshalBase64()
+	require.ErrorContains(t, err, "65536-byte serialized JSON limit")
 }
