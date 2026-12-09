@@ -1,11 +1,11 @@
 package report
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
 
-	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
 	appstatetypes "github.com/replicatedhq/replicated-sdk/pkg/appstate/types"
 	"github.com/replicatedhq/replicated-sdk/pkg/k8sutil"
 	metatypes "github.com/replicatedhq/replicated-sdk/pkg/meta/types"
@@ -163,7 +163,7 @@ func TestInjectInstanceDataHeadersBoundsTags(t *testing.T) {
 	}
 }
 
-func TestCanReport(t *testing.T) {
+func TestIsCurrentDeploymentPod(t *testing.T) {
 	tests := []struct {
 		name      string
 		env       map[string]string
@@ -265,16 +265,12 @@ func TestCanReport(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for k, v := range tt.env {
-				t.Setenv(k, v)
-			}
-
-			got, err := canReport(tt.clientset, tt.namespace, licensewrapper.LicenseWrapper{})
+			got, err := isCurrentDeploymentPod(context.Background(), tt.clientset, tt.namespace, tt.env["REPLICATED_POD_NAME"])
 			if (err != nil) != tt.wantErr {
-				t.Errorf("canReport() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("isCurrentDeploymentPod() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if got != tt.want {
-				t.Errorf("canReport() = %v, want %v", got, tt.want)
+				t.Errorf("isCurrentDeploymentPod() = %v, want %v", got, tt.want)
 			}
 		})
 	}
