@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -28,6 +30,12 @@ import (
 )
 
 func Test_SendInstanceData(t *testing.T) {
+	// Only the caller-provided clientset can verify this Helm-managed pod.
+	kubeconfig := filepath.Join(t.TempDir(), "config")
+	require.NoError(t, os.WriteFile(kubeconfig, []byte("invalid: [kubeconfig"), 0600))
+	t.Setenv("KUBECONFIG", kubeconfig)
+	t.Setenv("IS_HELM_MANAGED", "true")
+
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mockStore := mock_store.NewMockStore(ctrl)
@@ -36,7 +44,9 @@ func Test_SendInstanceData(t *testing.T) {
 	mockRouter := mux.NewRouter()
 	mockServer := httptest.NewServer(mockRouter)
 	defer mockServer.Close()
+	reportedSequences := make(chan string, 1)
 	mockRouter.Methods("POST").Path("/kots_metrics/license_instance/info").HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reportedSequences <- r.Header.Get("X-Replicated-DownstreamChannelSequence")
 		respRecorder.Write([]byte("received instance data"))
 		w.WriteHeader(http.StatusOK)
 	})
@@ -143,6 +153,8 @@ func Test_SendInstanceData(t *testing.T) {
 			req.NoError(err)
 
 			if !tt.isAirgap {
+				req.Len(reportedSequences, 1)
+				req.Equal("1", <-reportedSequences)
 				req.Equal("received instance data", respRecorder.Body.String())
 			} else {
 				req.Equal("", respRecorder.Body.String())
@@ -216,7 +228,7 @@ func TestRolloutReleaseHeaders(t *testing.T) {
 			})
 
 			request := httptest.NewRequest(http.MethodPost, "/application/custom-metrics", nil)
-			InjectInstanceDataHeaders(request, getInstanceData(store.GetStore(), clientset))
+			InjectInstanceDataHeaders(request, getInteractiveInstanceData(store.GetStore(), clientset))
 			require.Equal(t, "instance", request.Header.Get("X-Replicated-InstanceID"))
 			require.Equal(t, "cluster", request.Header.Get("X-Replicated-ClusterID"))
 			if tt.wantReleaseHeaders {
@@ -298,7 +310,7 @@ func TestRolloutCheckTimeoutPreservesRequestIdentity(t *testing.T) {
 	require.NoError(t, err)
 
 	request := httptest.NewRequest(http.MethodPost, "/application/custom-metrics", nil)
-	InjectInstanceDataHeaders(request, getInstanceData(store.GetStore(), clientset))
+	InjectInstanceDataHeaders(request, getInteractiveInstanceData(store.GetStore(), clientset))
 
 	require.Len(t, deploymentLookup, 1)
 	require.Len(t, podLookup, 1)

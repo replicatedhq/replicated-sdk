@@ -46,7 +46,7 @@ func SendInstanceData(clientset kubernetes.Interface, sdkStore store.Store) erro
 		instanceDataMtx.Unlock()
 	}()
 
-	instanceData := GetInstanceData(sdkStore)
+	instanceData := getInstanceData(sdkStore, clientset)
 
 	if util.IsAirgap() {
 		return SendAirgapInstanceData(clientset, sdkStore.GetNamespace(), wrapper.GetLicenseID(), instanceData)
@@ -140,10 +140,35 @@ func GetInstanceData(sdkStore store.Store) *types.InstanceData {
 	clientset, err := k8sutil.GetClientset()
 	if err != nil {
 		logger.Debugf("failed to get clientset: %v", err)
-		return getInstanceData(sdkStore, nil)
+		return getInteractiveInstanceData(sdkStore, nil)
 	}
 
-	return getInstanceData(sdkStore, clientset)
+	return getInteractiveInstanceData(sdkStore, clientset)
+}
+
+func getInteractiveInstanceData(sdkStore store.Store, clientset kubernetes.Interface) *types.InstanceData {
+	instanceData := getInstanceData(sdkStore, clientset)
+	podName := os.Getenv("REPLICATED_POD_NAME")
+	if instanceData.InstanceID == "" || !helm.IsHelmManaged() || podName == "" {
+		return instanceData
+	}
+
+	// License and metrics requests keep their instance identity even when the pod
+	// cannot verify that it should report the installed release.
+	instanceData.OmitReleaseMetadata = true
+	if clientset == nil {
+		logger.Warnf("omitting SDK release metadata because no Kubernetes client is available for rollout verification")
+		return instanceData
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), requestRolloutCheckTimeout)
+	defer cancel()
+	current, err := isCurrentDeploymentPod(ctx, clientset, sdkStore.GetNamespace(), podName)
+	if err != nil {
+		logger.Warnf("omitting SDK release metadata because the pod revision could not be verified: %v", err)
+	}
+	instanceData.OmitReleaseMetadata = !current
+	return instanceData
 }
 
 func getInstanceData(sdkStore store.Store, clientset kubernetes.Interface) *types.InstanceData {
@@ -158,11 +183,6 @@ func getInstanceData(sdkStore store.Store, clientset kubernetes.Interface) *type
 		RunningImages:   sdkStore.GetRunningImages(),
 	}
 
-	podName := os.Getenv("REPLICATED_POD_NAME")
-	checkPodRevision := r.InstanceID != "" && helm.IsHelmManaged() && podName != ""
-	// The license or metrics request can still proceed when we cannot verify that
-	// this pod can report the installed release.
-	r.OmitReleaseMetadata = checkPodRevision
 	if clientset == nil {
 		return &r
 	}
@@ -183,16 +203,6 @@ func getInstanceData(sdkStore store.Store, clientset kubernetes.Interface) *type
 		logger.Debugf("failed to get instance tag data: %v", err)
 	} else {
 		r.Tags = *tdata
-	}
-
-	if checkPodRevision {
-		ctx, cancel := context.WithTimeout(context.Background(), requestRolloutCheckTimeout)
-		defer cancel()
-		current, err := isCurrentDeploymentPod(ctx, clientset, namespace, podName)
-		if err != nil {
-			logger.Debugf("failed to verify SDK pod revision: %v", err)
-		}
-		r.OmitReleaseMetadata = !current
 	}
 
 	return &r
