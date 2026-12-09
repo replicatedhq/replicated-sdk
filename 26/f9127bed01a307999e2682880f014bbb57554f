@@ -1,0 +1,21 @@
+pkg/report/instance.go
+  s_8decf8f099899d::t_8e779e7a1ae7b1 49,143,146-171
+pkg/report/instance_test.go
+  s_8decf8f099899d::t_8e779e7a1ae7b1 9-10,33-38,47,49,156-157,231,313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "26f9127bed01a307999e2682880f014bbb57554f",
+  "prompts": {},
+  "sessions": {
+    "s_8decf8f099899d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a251c0-91ab-7470-8852-ce201ff197bb",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Mikhail Swift <mikhail@replicated.com>"
+    }
+  }
+}
