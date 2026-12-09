@@ -23,10 +23,12 @@ import (
 	mock_store "github.com/replicatedhq/replicated-sdk/pkg/store/mock"
 	"github.com/replicatedhq/replicated-sdk/pkg/util"
 	"github.com/stretchr/testify/require"
+	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 func Test_SendInstanceData(t *testing.T) {
@@ -161,6 +163,59 @@ func Test_SendInstanceData(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSendInstanceDataRechecksRevisionAfterCollectingData(t *testing.T) {
+	const (
+		namespace = "test-namespace"
+		podName   = "test-pod"
+		rsName    = "test-replicaset"
+	)
+	t.Setenv("DISABLE_OUTBOUND_CONNECTIONS", "false")
+	t.Setenv("REPLICATED_POD_NAME", podName)
+
+	deploymentName := util.GetReplicatedDeploymentName()
+	clientset := fake.NewSimpleClientset(
+		k8sutil.CreateTestDeployment(deploymentName, namespace, "1", nil),
+		k8sutil.CreateTestReplicaSet(rsName, namespace, "1"),
+		k8sutil.CreateTestPod(podName, namespace, rsName, nil),
+	)
+	var updateErr error
+	rolloutAdvanced := false
+	clientset.PrependReactor("get", "secrets", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		// The SDK reads instance tags while collecting the report. Advance the
+		// Deployment revision before it finishes collecting and starts sending.
+		newDeployment := k8sutil.CreateTestDeployment(deploymentName, namespace, "2", nil)
+		updateErr = clientset.Tracker().Update(appsv1.SchemeGroupVersion.WithResource("deployments"), newDeployment, namespace)
+		rolloutAdvanced = true
+		return false, nil, nil
+	})
+
+	sent := make(chan struct{}, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent <- struct{}{}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	previousStore := store.GetStore()
+	t.Cleanup(func() { store.SetStore(previousStore) })
+	store.InitInMemory(store.InitInMemoryStoreOptions{
+		AppID:                 "instance",
+		ReplicatedID:          "cluster",
+		Namespace:             namespace,
+		ChannelID:             "channel",
+		ChannelSequence:       41,
+		ReplicatedAppEndpoint: upstream.URL,
+		License: licensewrapper.LicenseWrapper{V1: &v1beta1.License{
+			Spec: v1beta1.LicenseSpec{LicenseID: "license", LicenseType: "dev"},
+		}},
+	})
+
+	require.NoError(t, SendInstanceData(clientset, store.GetStore()))
+	require.True(t, rolloutAdvanced)
+	require.NoError(t, updateErr)
+	require.Empty(t, sent)
 }
 
 func TestRolloutReleaseHeaders(t *testing.T) {

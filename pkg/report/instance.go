@@ -30,24 +30,25 @@ var instanceDataMtx sync.Mutex
 
 func SendInstanceData(clientset kubernetes.Interface, sdkStore store.Store) error {
 	wrapper := sdkStore.GetLicense()
-
-	canReport, err := canReport(clientset, sdkStore.GetNamespace(), wrapper)
-	if err != nil {
-		return errors.Wrap(err, "failed to check if can report")
-	}
-	if !canReport {
+	if util.IsDevEnv() && wrapper.GetLicenseType() != "dev" {
+		// Do not send reports from our dev environment with a production license.
 		return nil
 	}
 
-	// make sure events are reported in order
+	// Keep instance reports in order, and verify the pod after any wait or data collection.
 	instanceDataMtx.Lock()
-	defer func() {
-		time.Sleep(1 * time.Second)
-		instanceDataMtx.Unlock()
-	}()
+	defer instanceDataMtx.Unlock()
 
 	instanceData := getInstanceData(sdkStore, clientset)
+	current, err := isCurrentDeploymentPod(context.Background(), clientset, sdkStore.GetNamespace(), os.Getenv("REPLICATED_POD_NAME"))
+	if err != nil {
+		return errors.Wrap(err, "failed to check if can report")
+	}
+	if !current {
+		return nil
+	}
 
+	defer time.Sleep(time.Second)
 	if util.IsAirgap() {
 		return SendAirgapInstanceData(clientset, sdkStore.GetNamespace(), wrapper.GetLicenseID(), instanceData)
 	}
