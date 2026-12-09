@@ -1,10 +1,15 @@
 package report
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/golang/mock/gomock"
 	"github.com/gorilla/mux"
@@ -19,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/rest"
 )
 
 func Test_SendInstanceData(t *testing.T) {
@@ -223,4 +229,86 @@ func TestRolloutReleaseHeaders(t *testing.T) {
 			}
 		})
 	}
+}
+
+type rolloutTestTransport func(*http.Request) (*http.Response, error)
+
+func (transport rolloutTestTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return transport(r)
+}
+
+func TestRolloutCheckTimeoutPreservesRequestIdentity(t *testing.T) {
+	const namespace = "test-namespace"
+	t.Setenv("IS_HELM_MANAGED", "true")
+	t.Setenv("REPLICATED_POD_NAME", "sdk-pod")
+	t.Setenv("REPLICATED_DEPLOYMENT_NAME", "sdk-deployment")
+
+	previousStore := store.GetStore()
+	t.Cleanup(func() { store.SetStore(previousStore) })
+	store.InitInMemory(store.InitInMemoryStoreOptions{
+		AppID:           "instance",
+		ReplicatedID:    "cluster",
+		Namespace:       namespace,
+		ChannelID:       "channel",
+		ChannelSequence: 42,
+	})
+
+	type lookup struct {
+		deadline time.Time
+		budget   time.Duration
+		err      error
+	}
+	deploymentLookup := make(chan lookup, 1)
+	podLookup := make(chan lookup, 1)
+	transport := rolloutTestTransport(func(request *http.Request) (*http.Response, error) {
+		status, body := http.StatusOK, ""
+		switch request.URL.Path {
+		case "/version":
+			body = `{"gitVersion":"v1.31.0"}`
+		case "/api":
+			body = `{"kind":"APIVersions","apiVersion":"v1","versions":[]}`
+		case "/apis":
+			body = `{"kind":"APIGroupList","apiVersion":"v1","groups":[]}`
+		case "/api/v1/nodes":
+			body = `{"kind":"NodeList","apiVersion":"v1","items":[]}`
+		case "/apis/apps/v1/namespaces/test-namespace/deployments/sdk-deployment":
+			deadline, _ := request.Context().Deadline()
+			deploymentLookup <- lookup{deadline: deadline, budget: time.Until(deadline)}
+			body = `{"kind":"Deployment","apiVersion":"apps/v1"}`
+		case "/api/v1/namespaces/test-namespace/pods/sdk-pod":
+			deadline, ok := request.Context().Deadline()
+			if !ok {
+				return nil, errors.New("missing pod lookup deadline")
+			}
+			<-request.Context().Done()
+			podLookup <- lookup{deadline: deadline, err: request.Context().Err()}
+			return nil, request.Context().Err()
+		default:
+			status = http.StatusNotFound
+			body = `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`
+		}
+		return &http.Response{
+			StatusCode: status,
+			Header:     http.Header{"Content-Type": {"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}, nil
+	})
+
+	clientset, err := kubernetes.NewForConfigAndClient(&rest.Config{Host: "http://127.0.0.1"}, &http.Client{Transport: transport})
+	require.NoError(t, err)
+
+	request := httptest.NewRequest(http.MethodPost, "/application/custom-metrics", nil)
+	InjectInstanceDataHeaders(request, getInstanceData(store.GetStore(), clientset))
+
+	require.Len(t, deploymentLookup, 1)
+	require.Len(t, podLookup, 1)
+	deployment, pod := <-deploymentLookup, <-podLookup
+	require.False(t, deployment.deadline.IsZero())
+	require.Positive(t, deployment.budget)
+	require.LessOrEqual(t, deployment.budget, 500*time.Millisecond)
+	require.Equal(t, deployment.deadline, pod.deadline)
+	require.ErrorIs(t, pod.err, context.DeadlineExceeded)
+	require.Equal(t, "instance", request.Header.Get("X-Replicated-InstanceID"))
+	require.Equal(t, "cluster", request.Header.Get("X-Replicated-ClusterID"))
+	require.Empty(t, request.Header.Values("X-Replicated-DownstreamChannelSequence"))
 }

@@ -23,6 +23,9 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
+// Limit the extra Kubernetes work on interactive SDK requests as a single budget.
+const requestRolloutCheckTimeout = 500 * time.Millisecond
+
 var instanceDataMtx sync.Mutex
 
 func SendInstanceData(clientset kubernetes.Interface, sdkStore store.Store) error {
@@ -183,7 +186,7 @@ func getInstanceData(sdkStore store.Store, clientset kubernetes.Interface) *type
 	}
 
 	if checkPodRevision {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), requestRolloutCheckTimeout)
 		defer cancel()
 		current, err := isCurrentDeploymentPod(ctx, clientset, namespace, podName)
 		if err != nil {
