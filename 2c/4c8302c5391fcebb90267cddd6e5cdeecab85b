@@ -1,0 +1,21 @@
+pkg/upstream/replicated.go
+  s_7376fd893afae6::t_ddaad996a23765 10,72-78
+pkg/upstream/replicated_test.go
+  s_7376fd893afae6::t_46edf56a185db0 1-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2c4c8302c5391fcebb90267cddd6e5cdeecab85b",
+  "prompts": {},
+  "sessions": {
+    "s_7376fd893afae6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25b70-98ec-7600-a421-f7b2a5683db9",
+        "model": "unknown"
+      },
+      "human_author": "Mikhail Swift <mikhail@replicated.com>"
+    }
+  }
+}
