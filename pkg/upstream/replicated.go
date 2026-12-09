@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strconv"
 
 	"github.com/pkg/errors"
 	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
@@ -66,7 +67,15 @@ func GetUpdates(sdkStore store.Store, wrapper licensewrapper.LicenseWrapper, cur
 	req.Header.Set("Authorization", fmt.Sprintf("Basic %s", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("%s:%s", wrapper.GetLicenseID(), wrapper.GetLicenseID())))))
 	req.Header.Set("Content-Type", "application/json")
 
+	if instanceData.OmitReleaseMetadata {
+		// Include the sequence used for semver filtering in the header budget.
+		req.Header.Set("X-Replicated-DownstreamChannelSequence", strconv.FormatInt(instanceData.ChannelSequence, 10))
+	}
 	report.InjectInstanceDataHeaders(req, instanceData)
+	if instanceData.OmitReleaseMetadata {
+		// Without an instance ID the endpoint skips its reporting side effect.
+		req.Header.Del("X-Replicated-InstanceID")
+	}
 
 	resp, err := util.HttpClient().Do(req)
 	if err != nil {

@@ -38,6 +38,8 @@ type InstanceData struct {
 	K8sDistribution string                       `json:"k8s_distribution"`
 	Tags            metatypes.InstanceTagData    `json:"tags"`
 	RunningImages   map[string][]string          `json:"running_images"`
+
+	OmitReleaseMetadata bool `json:"-"`
 }
 
 func (d Distribution) String() string {
