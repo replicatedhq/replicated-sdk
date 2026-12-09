@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"reflect"
 	"sort"
 	"strings"
@@ -33,16 +34,19 @@ import (
 )
 
 type GetCurrentAppInfoResponse struct {
-	InstanceID      string              `json:"instanceID"`
-	AppSlug         string              `json:"appSlug"`
-	AppName         string              `json:"appName"`
-	AppStatus       appstatetypes.State `json:"appStatus"`
-	HelmChartURL    string              `json:"helmChartURL,omitempty"`
-	CurrentRelease  AppRelease          `json:"currentRelease"`
-	ChannelID       string              `json:"channelID"`
-	ChannelName     string              `json:"channelName"`
-	ChannelSequence int64               `json:"channelSequence"`
-	ReleaseSequence int64               `json:"releaseSequence"`
+	InstanceID             string              `json:"instanceID"`
+	AppSlug                string              `json:"appSlug"`
+	AppName                string              `json:"appName"`
+	AppStatus              appstatetypes.State `json:"appStatus"`
+	HelmChartURL           string              `json:"helmChartURL,omitempty"`
+	CurrentRelease         AppRelease          `json:"currentRelease"`
+	ChannelID              string              `json:"channelID"`
+	ChannelName            string              `json:"channelName"`
+	ChannelSequence        int64               `json:"channelSequence"`
+	ReleaseSequence        int64               `json:"releaseSequence"`
+	IsEmbeddedCluster      bool                `json:"isEmbeddedCluster"`
+	EmbeddedClusterID      string              `json:"embeddedClusterID,omitempty"`
+	EmbeddedClusterVersion string              `json:"embeddedClusterVersion,omitempty"`
 }
 
 type GetCurrentAppStatusResponse struct {
@@ -81,25 +85,32 @@ func GetCurrentAppInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	isIntegrationModeEnabled, err := integration.IsEnabled(r.Context(), clientset, store.GetStore().GetNamespace(), store.GetStore().GetLicense())
+	sdkStore := store.GetStore()
+	isIntegrationModeEnabled, err := integration.IsEnabled(r.Context(), clientset, sdkStore.GetNamespace(), sdkStore.GetLicense())
 	if err != nil {
 		logger.Errorf("failed to check if integration mode is enabled: %v", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 
+	response := GetCurrentAppInfoResponse{
+		InstanceID: sdkStore.GetAppID(),
+		AppSlug:    sdkStore.GetAppSlug(),
+		AppName:    sdkStore.GetAppName(),
+	}
+
+	if clusterID := os.Getenv("EMBEDDED_CLUSTER_ID"); clusterID != "" {
+		response.IsEmbeddedCluster = true
+		response.EmbeddedClusterID = clusterID
+		response.EmbeddedClusterVersion = os.Getenv("EMBEDDED_CLUSTER_VERSION")
+	}
+
 	if isIntegrationModeEnabled {
-		mockData, err := integration.GetMockData(r.Context(), clientset, store.GetStore().GetNamespace())
+		mockData, err := integration.GetMockData(r.Context(), clientset, sdkStore.GetNamespace())
 		if err != nil {
 			logger.Errorf("failed to get mock data: %v", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
-		}
-
-		response := GetCurrentAppInfoResponse{
-			InstanceID: store.GetStore().GetAppID(),
-			AppSlug:    store.GetStore().GetAppSlug(),
-			AppName:    store.GetStore().GetAppName(),
 		}
 
 		switch mockData := mockData.(type) {
@@ -109,10 +120,10 @@ func GetCurrentAppInfo(w http.ResponseWriter, r *http.Request) {
 			if mockData.CurrentRelease != nil {
 				response.CurrentRelease = mockReleaseToAppRelease(*mockData.CurrentRelease)
 			}
-			response.ChannelID = store.GetStore().GetChannelID()
-			response.ChannelName = store.GetStore().GetChannelName()
-			response.ChannelSequence = store.GetStore().GetChannelSequence()
-			response.ReleaseSequence = store.GetStore().GetReleaseSequence()
+			response.ChannelID = sdkStore.GetChannelID()
+			response.ChannelName = sdkStore.GetChannelName()
+			response.ChannelSequence = sdkStore.GetChannelSequence()
+			response.ReleaseSequence = sdkStore.GetReleaseSequence()
 
 		case *integrationtypes.MockDataV2:
 			response.AppStatus = mockData.AppStatus.State
@@ -134,22 +145,17 @@ func GetCurrentAppInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := GetCurrentAppInfoResponse{
-		InstanceID:   store.GetStore().GetAppID(),
-		AppSlug:      store.GetStore().GetAppSlug(),
-		AppName:      store.GetStore().GetAppName(),
-		AppStatus:    store.GetStore().GetAppStatus().State,
-		HelmChartURL: helm.GetParentChartURL(),
-		CurrentRelease: AppRelease{
-			VersionLabel: store.GetStore().GetVersionLabel(),
-			CreatedAt:    store.GetStore().GetReleaseCreatedAt(),
-			ReleaseNotes: store.GetStore().GetReleaseNotes(),
-		},
-		ChannelID:       store.GetStore().GetChannelID(),
-		ChannelName:     store.GetStore().GetChannelName(),
-		ChannelSequence: store.GetStore().GetChannelSequence(),
-		ReleaseSequence: store.GetStore().GetReleaseSequence(),
+	response.AppStatus = sdkStore.GetAppStatus().State
+	response.HelmChartURL = helm.GetParentChartURL()
+	response.CurrentRelease = AppRelease{
+		VersionLabel: sdkStore.GetVersionLabel(),
+		CreatedAt:    sdkStore.GetReleaseCreatedAt(),
+		ReleaseNotes: sdkStore.GetReleaseNotes(),
 	}
+	response.ChannelID = sdkStore.GetChannelID()
+	response.ChannelName = sdkStore.GetChannelName()
+	response.ChannelSequence = sdkStore.GetChannelSequence()
+	response.ReleaseSequence = sdkStore.GetReleaseSequence()
 
 	if helm.IsHelmManaged() {
 		helmRelease, err := helm.GetRelease(helm.GetReleaseName())
@@ -578,6 +584,11 @@ func SendAppInstanceTags(w http.ResponseWriter, r *http.Request) {
 
 		logger.Error(errors.Wrap(err, "decode request"))
 		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	if err := request.Data.ValidateSize(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 

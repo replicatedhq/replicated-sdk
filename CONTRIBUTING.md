@@ -1,14 +1,14 @@
 ## Development
 
-Build and push the Replicated SDK image, SDK Helm chart, and wrapped test chart to ttl.sh:
+Build and push the Replicated SDK image, SDK Helm chart, and wrapped test chart to GHCR:
 
 ```shell
-make build-ttl.sh
+make build-ghcr
 ```
 
-The local destinations stay the same between runs: `ttl.sh/[USER]/replicated-sdk:24h`,
-`oci://ttl.sh/[USER]/replicated:0.0.0`, and `oci://ttl.sh/[USER]/test-chart:0.1.0`.
-`[USER]` defaults to your local username; override it with `LOCAL_USER` when running Make.
+The local destinations stay the same between runs: `ghcr.io/[USER]/replicated-sdk:dev`,
+`oci://ghcr.io/[USER]/replicated:0.0.0`, and `oci://ghcr.io/[USER]/test-chart:0.1.0`.
+`[USER]` is your GitHub username and defaults to your local username; override it with `LOCAL_USER` when running Make. Authenticate to GHCR with both `docker login ghcr.io` and `helm registry login ghcr.io` before publishing.
 Each build overwrites these development artifacts. The SDK chart is also written to
 `chart/replicated-0.0.0.tgz`, and build files are kept in `bin/sdk-image`.
 
@@ -29,7 +29,7 @@ Notes:
 
 To install replicated in integration mode, run the following command:
 ```bash
-helm install replicated oci://ttl.sh/[USER]/replicated --version 0.0.0 --set integration.licenseID=[DEV_LICENSE_ID]
+helm install replicated oci://ghcr.io/[USER]/replicated --version 0.0.0 --set integration.licenseID=[DEV_LICENSE_ID]
 ```
 
 **Option 2 (Production mode)**:
@@ -39,7 +39,7 @@ Use the following command to install replicated in production mode:
 **Note**: if using a `Development` license, disable integration mode by passing `--set integration.enabled=false` as well.
 
 ```shell
-helm install replicated oci://ttl.sh/[USER]/replicated --version 0.0.0 \
+helm install replicated oci://ghcr.io/[USER]/replicated --version 0.0.0 \
     --namespace [NAMESPACE] \
     --set-file license=[path/to/license.yaml] \
     --set-file licenseFields=[path/to/license-fields.yaml] \
@@ -58,7 +58,7 @@ helm install replicated oci://ttl.sh/[USER]/replicated --version 0.0.0 \
 
 Example:
 ```shell
-helm install replicated oci://ttl.sh/salah/replicated --version 0.0.0 \
+helm install replicated oci://ghcr.io/[USER]/replicated --version 0.0.0 \
     --namespace default \
     --set-file license=license.yaml \
     --set-file licenseFields=license-fields.yaml \

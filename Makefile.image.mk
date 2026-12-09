@@ -2,8 +2,8 @@
 LOCAL_USER ?= $(shell id -un)
 IMAGE_DIR ?= $(CURDIR)/bin/sdk-image
 IMAGE_REPOSITORY ?= $(LOCAL_USER)/replicated-sdk
-IMAGE ?= ttl.sh/$(IMAGE_REPOSITORY):24h
-CHART_REPOSITORY ?= oci://ttl.sh/$(LOCAL_USER)
+IMAGE ?= ghcr.io/$(IMAGE_REPOSITORY):dev
+CHART_REPOSITORY ?= oci://ghcr.io/$(LOCAL_USER)
 CHANNEL_NAME ?= local-$(LOCAL_USER)
 ARCHS ?= x86_64
 APKO_ARCHS ?= amd64
@@ -32,7 +32,7 @@ publish-image: build-image
 build-test-chart: publish-image
 	rm -rf "$(IMAGE_DIR)/sdk-chart" "$(IMAGE_DIR)/test-chart"
 	cp -R chart "$(IMAGE_DIR)/sdk-chart"
-	sed -e 's/registry: proxy.replicated.com/registry: ttl.sh/' -e 's|repository: "library/replicated-sdk-image"|repository: "$(IMAGE_REPOSITORY)"|' -e 's/tag: "1.0.0"/tag: "24h"/' chart/values.yaml > "$(IMAGE_DIR)/sdk-chart/values.yaml"
+	sed -e 's/registry: proxy.replicated.com/registry: ghcr.io/' -e 's|repository: "library/replicated-sdk-image"|repository: "$(IMAGE_REPOSITORY)"|' -e 's/tag: "1.0.0"/tag: "dev"/' chart/values.yaml > "$(IMAGE_DIR)/sdk-chart/values.yaml"
 	helm package "$(IMAGE_DIR)/sdk-chart" --version 0.0.0 --app-version 0.0.0 --destination chart
 	helm push chart/replicated-0.0.0.tgz "$(CHART_REPOSITORY)"
 	cp -R test-chart "$(IMAGE_DIR)/test-chart"
@@ -40,8 +40,8 @@ build-test-chart: publish-image
 	helm dependency update "$(IMAGE_DIR)/test-chart"
 	helm package "$(IMAGE_DIR)/test-chart" --destination "$(IMAGE_DIR)"
 
-.PHONY: build-ttl.sh
-build-ttl.sh: build-test-chart
+.PHONY: build-ghcr
+build-ghcr: build-test-chart
 	helm push "$(IMAGE_DIR)/test-chart-0.1.0.tgz" "$(CHART_REPOSITORY)"
 
 .PHONY: build-e2e
@@ -61,7 +61,7 @@ build-e2e: build-test-chart
 	  --arg appID "$$(replicated app ls | awk '$$(NF-1)=="replicated-sdk-e2e" {print $$1}')" \
 	  --slurpfile customer "$(IMAGE_DIR)/customer.json" \
 	  --slurpfile distributions "$(IMAGE_DIR)/distributions.json" \
-	  '{imageRegistry:"ttl.sh",imageRepository:$$repository,imageTag:"24h",imageDigest:$$digest,chart:$$chart,channelSlug:$$channel,appID:$$appID,customerID:$$customer[0].id,licenseID:$$customer[0].installationId,distributions:$$distributions[0]}' > build-info.json
+	  '{imageRegistry:"ghcr.io",imageRepository:$$repository,imageTag:"dev",imageDigest:$$digest,chart:$$chart,channelSlug:$$channel,appID:$$appID,customerID:$$customer[0].id,licenseID:$$customer[0].installationId,distributions:$$distributions[0]}' > build-info.json
 
 .PHONY: cluster-e2e
 cluster-e2e:

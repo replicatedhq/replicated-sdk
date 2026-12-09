@@ -1,15 +1,18 @@
 package report
 
 import (
+	"context"
+	"net/http"
+	"strings"
 	"testing"
 
-	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
 	appstatetypes "github.com/replicatedhq/replicated-sdk/pkg/appstate/types"
 	"github.com/replicatedhq/replicated-sdk/pkg/k8sutil"
 	metatypes "github.com/replicatedhq/replicated-sdk/pkg/meta/types"
 	"github.com/replicatedhq/replicated-sdk/pkg/report/types"
 	"github.com/replicatedhq/replicated-sdk/pkg/util"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"k8s.io/client-go/kubernetes/fake"
 )
 
@@ -101,7 +104,66 @@ func TestGetInstanceDataHeaders(t *testing.T) {
 	assert.False(t, appStatusOk)
 }
 
-func TestCanReport(t *testing.T) {
+func TestInjectInstanceDataHeadersBoundsTags(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		tagValue   string
+		query      string
+		headerSize int
+		wantTags   bool
+	}{
+		{
+			name:     "ordinary tags",
+			tagValue: "production & café",
+			wantTags: true,
+		},
+		{
+			name:     "tag data saved before the limit",
+			tagValue: strings.Repeat("x", metatypes.MaxInstanceTagDataBytes),
+		},
+		{
+			name:       "request target and both header values fit",
+			tagValue:   strings.Repeat("x", 47000),
+			headerSize: 31000,
+			wantTags:   true,
+		},
+		{
+			name:       "request target and both header values exceed the budget",
+			tagValue:   strings.Repeat("x", 47000),
+			query:      "?field=" + strings.Repeat("x", 10000),
+			headerSize: 31000,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, err := util.NewRequest(http.MethodGet, "https://example.test/license/fields"+tc.query, nil)
+			require.NoError(t, err)
+			if tc.headerSize > 0 {
+				req.Header.Add("X-Test-Header", strings.Repeat("a", tc.headerSize))
+				req.Header.Add("X-Test-Header", strings.Repeat("b", tc.headerSize))
+			}
+			req.SetBasicAuth("test", "test")
+
+			tags := metatypes.InstanceTagData{Force: true, Tags: map[string]string{"key": tc.tagValue}}
+			InjectInstanceDataHeaders(req, &types.InstanceData{
+				InstanceID: "instance-123",
+				Tags:       tags,
+			})
+
+			require.Equal(t, "instance-123", req.Header.Get("X-Replicated-InstanceID"))
+			require.NotEmpty(t, req.Header.Get("Authorization"))
+			encodedTags := req.Header.Get(instanceTagDataHeader)
+			if tc.wantTags {
+				var decodedTags metatypes.InstanceTagData
+				require.NoError(t, decodedTags.UnmarshalBase64([]byte(encodedTags)))
+				require.Equal(t, tags, decodedTags)
+			} else {
+				require.Empty(t, encodedTags)
+			}
+		})
+	}
+}
+
+func TestIsCurrentDeploymentPod(t *testing.T) {
 	tests := []struct {
 		name      string
 		env       map[string]string
@@ -203,16 +265,12 @@ func TestCanReport(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			for k, v := range tt.env {
-				t.Setenv(k, v)
-			}
-
-			got, err := canReport(tt.clientset, tt.namespace, licensewrapper.LicenseWrapper{})
+			got, err := isCurrentDeploymentPod(context.Background(), tt.clientset, tt.namespace, tt.env["REPLICATED_POD_NAME"])
 			if (err != nil) != tt.wantErr {
-				t.Errorf("canReport() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("isCurrentDeploymentPod() error = %v, wantErr %v", err, tt.wantErr)
 			}
 			if got != tt.want {
-				t.Errorf("canReport() = %v, want %v", got, tt.want)
+				t.Errorf("isCurrentDeploymentPod() = %v, want %v", got, tt.want)
 			}
 		})
 	}
