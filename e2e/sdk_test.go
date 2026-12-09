@@ -818,7 +818,18 @@ spec:
 	if httpStatus != "200" {
 		return fmt.Errorf("license info endpoint returned non-200 in read-only mode: %s", httpStatus)
 	}
-	fmt.Println("Verified: license info API works in read-only mode")
+	var licenseInfo struct {
+		MultiNodeEnabled *bool `json:"isEmbeddedClusterMultiNodeEnabled"`
+		DisasterRecovery *bool `json:"isDisasterRecoverySupported"`
+	}
+	licenseInfoBody := strings.Join(outputLines[:len(outputLines)-1], "\n")
+	if err := json.Unmarshal([]byte(licenseInfoBody), &licenseInfo); err != nil {
+		return fmt.Errorf("failed to decode license info: %w", err)
+	}
+	if licenseInfo.MultiNodeEnabled == nil || licenseInfo.DisasterRecovery == nil {
+		return fmt.Errorf("license info is missing the multi-node or disaster recovery flag")
+	}
+	fmt.Println("Verified: license info API returns the built-in flags in read-only mode")
 
 	// Verify instance tags endpoint returns 422 in read-only mode
 	command = []string{
