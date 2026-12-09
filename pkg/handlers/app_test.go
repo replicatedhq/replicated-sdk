@@ -1,14 +1,17 @@
 package handlers
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/replicatedhq/kotskinds/apis/kots/v1beta1"
 	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
+	"github.com/replicatedhq/replicated-sdk/pkg/meta/types"
 	"github.com/replicatedhq/replicated-sdk/pkg/store"
 	"github.com/replicatedhq/replicated-sdk/pkg/util"
 	"github.com/stretchr/testify/require"
@@ -137,4 +140,20 @@ func TestGetCurrentAppInfoEmbeddedCluster(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSendAppInstanceTagsRejectsOversizedData(t *testing.T) {
+	t.Cleanup(func() { store.SetStore(nil) })
+	store.InitInMemory(store.InitInMemoryStoreOptions{})
+
+	body, err := json.Marshal(SendAppInstanceTagsRequest{
+		Data: types.InstanceTagData{Tags: map[string]string{"key": strings.Repeat("x", types.MaxInstanceTagDataBytes)}},
+	})
+	require.NoError(t, err)
+
+	response := httptest.NewRecorder()
+	SendAppInstanceTags(response, httptest.NewRequest(http.MethodPost, "/api/v1/app/instance-tags", bytes.NewReader(body)))
+
+	require.Equal(t, http.StatusBadRequest, response.Code)
+	require.Contains(t, response.Body.String(), "65536-byte serialized JSON limit")
 }
