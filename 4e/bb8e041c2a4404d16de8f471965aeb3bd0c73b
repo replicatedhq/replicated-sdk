@@ -1,0 +1,25 @@
+pkg/report/instance.go
+  s_7376fd893afae6::t_71e7d3cfc6acf9 16,137-146,158-167,169,171-172,174-176,178-190,192
+pkg/report/instance_test.go
+  s_7376fd893afae6::t_e49543b863278c 6,19,147-226
+pkg/report/types/types.go
+  s_7376fd893afae6::t_dd276974083731 41-42
+pkg/report/util.go
+  s_7376fd893afae6::t_c3ca345049d918 88-93,95-96,127-131,136,141-147,154,183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4ebb8e041c2a4404d16de8f471965aeb3bd0c73b",
+  "prompts": {},
+  "sessions": {
+    "s_7376fd893afae6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25b70-98ec-7600-a421-f7b2a5683db9",
+        "model": "unknown"
+      },
+      "human_author": "Mikhail Swift <mikhail@replicated.com>"
+    }
+  }
+}
