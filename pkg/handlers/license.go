@@ -17,24 +17,26 @@ import (
 )
 
 type LicenseInfo struct {
-	LicenseID                      string      `json:"licenseID"`
-	AppSlug                        string      `json:"appSlug"`
-	ChannelName                    string      `json:"channelName"`
-	CustomerID                     string      `json:"customerID"`
-	CustomerName                   string      `json:"customerName"`
-	CustomerEmail                  string      `json:"customerEmail"`
-	LicenseType                    string      `json:"licenseType"`
-	ChannelID                      string      `json:"channelID"`
-	LicenseSequence                int64       `json:"licenseSequence"`
-	IsAirgapSupported              bool        `json:"isAirgapSupported"`
-	IsGitOpsSupported              bool        `json:"isGitOpsSupported"`
-	IsIdentityServiceSupported     bool        `json:"isIdentityServiceSupported"`
-	IsGeoaxisSupported             bool        `json:"isGeoaxisSupported"`
-	IsSnapshotSupported            bool        `json:"isSnapshotSupported"`
-	IsSupportBundleUploadSupported bool        `json:"isSupportBundleUploadSupported"`
-	IsSemverRequired               bool        `json:"isSemverRequired"`
-	Endpoint                       string      `json:"endpoint"`
-	Entitlements                   interface{} `json:"entitlements,omitempty"`
+	LicenseID                         string      `json:"licenseID"`
+	AppSlug                           string      `json:"appSlug"`
+	ChannelName                       string      `json:"channelName"`
+	CustomerID                        string      `json:"customerID"`
+	CustomerName                      string      `json:"customerName"`
+	CustomerEmail                     string      `json:"customerEmail"`
+	LicenseType                       string      `json:"licenseType"`
+	ChannelID                         string      `json:"channelID"`
+	LicenseSequence                   int64       `json:"licenseSequence"`
+	IsAirgapSupported                 bool        `json:"isAirgapSupported"`
+	IsGitOpsSupported                 bool        `json:"isGitOpsSupported"`
+	IsIdentityServiceSupported        bool        `json:"isIdentityServiceSupported"`
+	IsGeoaxisSupported                bool        `json:"isGeoaxisSupported"`
+	IsSnapshotSupported               bool        `json:"isSnapshotSupported"`
+	IsDisasterRecoverySupported       bool        `json:"isDisasterRecoverySupported"`
+	IsEmbeddedClusterMultiNodeEnabled bool        `json:"isEmbeddedClusterMultiNodeEnabled"`
+	IsSupportBundleUploadSupported    bool        `json:"isSupportBundleUploadSupported"`
+	IsSemverRequired                  bool        `json:"isSemverRequired"`
+	Endpoint                          string      `json:"endpoint"`
+	Entitlements                      interface{} `json:"entitlements,omitempty"`
 }
 
 func GetLicenseInfo(w http.ResponseWriter, r *http.Request) {
@@ -136,23 +138,25 @@ func licenseInfoFromWrapper(wrapper licensewrapper.LicenseWrapper) LicenseInfo {
 	}
 
 	return LicenseInfo{
-		LicenseID:                      wrapper.GetLicenseID(),
-		AppSlug:                        wrapper.GetAppSlug(),
-		ChannelName:                    wrapper.GetChannelName(),
-		CustomerID:                     wrapper.GetCustomerID(),
-		CustomerName:                   wrapper.GetCustomerName(),
-		CustomerEmail:                  wrapper.GetCustomerEmail(),
-		LicenseType:                    wrapper.GetLicenseType(),
-		ChannelID:                      wrapper.GetChannelID(),
-		LicenseSequence:                wrapper.GetLicenseSequence(),
-		IsAirgapSupported:              wrapper.IsAirgapSupported(),
-		IsGitOpsSupported:              wrapper.IsGitOpsSupported(),
-		IsIdentityServiceSupported:     wrapper.IsIdentityServiceSupported(),
-		IsGeoaxisSupported:             wrapper.IsGeoaxisSupported(),
-		IsSnapshotSupported:            wrapper.IsSnapshotSupported(),
-		IsSupportBundleUploadSupported: wrapper.IsSupportBundleUploadSupported(),
-		IsSemverRequired:               wrapper.IsSemverRequired(),
-		Endpoint:                       wrapper.GetEndpoint(),
-		Entitlements:                   entitlements,
+		LicenseID:                         wrapper.GetLicenseID(),
+		AppSlug:                           wrapper.GetAppSlug(),
+		ChannelName:                       wrapper.GetChannelName(),
+		CustomerID:                        wrapper.GetCustomerID(),
+		CustomerName:                      wrapper.GetCustomerName(),
+		CustomerEmail:                     wrapper.GetCustomerEmail(),
+		LicenseType:                       wrapper.GetLicenseType(),
+		ChannelID:                         wrapper.GetChannelID(),
+		LicenseSequence:                   wrapper.GetLicenseSequence(),
+		IsAirgapSupported:                 wrapper.IsAirgapSupported(),
+		IsGitOpsSupported:                 wrapper.IsGitOpsSupported(),
+		IsIdentityServiceSupported:        wrapper.IsIdentityServiceSupported(),
+		IsGeoaxisSupported:                wrapper.IsGeoaxisSupported(),
+		IsSnapshotSupported:               wrapper.IsSnapshotSupported(),
+		IsDisasterRecoverySupported:       wrapper.IsDisasterRecoverySupported(),
+		IsEmbeddedClusterMultiNodeEnabled: wrapper.IsEmbeddedClusterMultiNodeEnabled(),
+		IsSupportBundleUploadSupported:    wrapper.IsSupportBundleUploadSupported(),
+		IsSemverRequired:                  wrapper.IsSemverRequired(),
+		Endpoint:                          wrapper.GetEndpoint(),
+		Entitlements:                      entitlements,
 	}
 }
