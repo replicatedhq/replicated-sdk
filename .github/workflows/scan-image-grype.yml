@@ -170,14 +170,17 @@ jobs:
           mv enriched-results.sarif results.sarif
 
           # Add version-agnostic fingerprints to prevent duplicate alerts
+          # Coalesce missing/null uri fields and absent "//" segments to empty strings
+          # so fingerprint construction tolerates any URI shape the scanner emits
+          # (Grype >= v0.122.1 may emit scheme-less or path-only artifactLocation URIs).
           jq '.runs[0].results = [
             .runs[0].results[] |
             . + {
               "fingerprints": {
                 "0": (
                   .ruleId + ":" +
-                  (.locations[0].physicalLocation.artifactLocation.uri | split("//")[0]) + ":" +
-                  (.locations[0].physicalLocation.artifactLocation.uri | split("//")[1])
+                  (((.locations[0].physicalLocation.artifactLocation.uri) // "") | split("//")[0] // "") + ":" +
+                  (((.locations[0].physicalLocation.artifactLocation.uri) // "") | split("//")[1] // "")
                 )
               }
             }
