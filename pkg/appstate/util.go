@@ -7,7 +7,7 @@ import (
 
 	"github.com/replicatedhq/replicated-sdk/pkg/appstate/types"
 	"github.com/replicatedhq/replicated-sdk/pkg/logger"
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/kubernetes/scheme"
 )
@@ -68,13 +68,21 @@ func GenerateStatusInformersForManifest(manifest string) []types.StatusInformerS
 
 	for _, doc := range strings.Split(manifest, "\n---\n") {
 		// check if the document is empty
-		var obj map[string]interface{}
-		err := yaml.Unmarshal([]byte(doc), &obj)
+		//
+		// The check parses into a yaml.Node instead of decoding into a map:
+		// yaml.v3 rejects duplicate mapping keys, while the Kubernetes
+		// deserializer below (yaml.v2 semantics, last-value-wins) accepts
+		// them. Decoding here first would skip valid manifests that the
+		// deserializer handles fine.
+		var node yaml.Node
+		err := yaml.Unmarshal([]byte(doc), &node)
 		if err != nil {
 			logger.Debugf("Failed to unmarshal document to generate a status informer: %v: %v", doc, err)
 			continue
 		}
-		if len(obj) == 0 {
+		if len(node.Content) == 0 ||
+			node.Content[0].Kind != yaml.MappingNode ||
+			len(node.Content[0].Content) == 0 {
 			continue
 		}
 
