@@ -44,22 +44,32 @@ type APIServerParams struct {
 	ReadOnlyMode          bool
 }
 
-func Start(params APIServerParams) {
-	log.Println("Replicated version:", buildversion.Version())
-
-	backoffDuration := 10 * time.Second
+// bootstrapWithRetry retries fn until it succeeds or returns a permanent
+// error, preserving v4 RetryNotify semantics across the v7 migration: the
+// retry loop is driven by context.Background() (v4 had no context), so a
+// cancellable caller context cannot stop retries, skip the first attempt, or
+// mask the bootstrap error with "context canceled"; and
+// backoff.WithMaxElapsedTime(0) disables v7's default 15-minute cap so
+// retries remain unlimited. Only backoff.Permanent errors from bootstrap
+// stop the loop early; their real error is returned for logging.
+func bootstrapWithRetry(fn func() error, backoffDuration time.Duration) error {
 	bootstrapFn := func() (struct{}, error) {
-		return struct{}{}, bootstrap(params)
+		return struct{}{}, fn()
 	}
-	// WithMaxElapsedTime(0) disables Retry's default 15-minute cap, preserving v4 RetryNotify's unlimited retries.
-	_, err := backoff.Retry(params.Context, bootstrapFn,
+	_, err := backoff.Retry(context.Background(), bootstrapFn,
 		backoff.WithBackOff(backoff.NewConstantBackOff(backoffDuration)),
 		backoff.WithNotify(func(err error, d time.Duration) {
 			log.Printf("failed to bootstrap, retrying in %s: %v", d, err)
 		}),
 		backoff.WithMaxElapsedTime(0),
 	)
-	if err != nil {
+	return err
+}
+
+func Start(params APIServerParams) {
+	log.Println("Replicated version:", buildversion.Version())
+
+	if err := bootstrapWithRetry(func() error { return bootstrap(params) }, 10*time.Second); err != nil {
 		log.Fatalf("failed to bootstrap: %v", err)
 	}
 
