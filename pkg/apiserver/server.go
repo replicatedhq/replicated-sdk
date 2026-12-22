@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/gorilla/mux"
 	"github.com/pkg/errors"
 	appstatetypes "github.com/replicatedhq/replicated-sdk/pkg/appstate/types"
@@ -44,17 +44,51 @@ type APIServerParams struct {
 	ReadOnlyMode          bool
 }
 
+// bootstrapWithRetry retries fn until it succeeds, returns a permanent
+// error, or ctx is cancelled (SIGTERM or a startup deadline), so shutdown
+// can never hang the loop: backoff.Retry returns as soon as ctx is done.
+// backoff.WithMaxElapsedTime(0) disables v7's default 15-minute cap,
+// preserving v4 RetryNotify's unlimited retries while the context is live.
+// On cancellation the returned *backoff.RetryError carries the context
+// error as Cause and the last bootstrap error as LastErr.
+func bootstrapWithRetry(ctx context.Context, fn func() error, backoffDuration time.Duration) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	bootstrapFn := func() (struct{}, error) {
+		return struct{}{}, fn()
+	}
+	_, err := backoff.Retry(ctx, bootstrapFn,
+		backoff.WithBackOff(backoff.NewConstantBackOff(backoffDuration)),
+		backoff.WithNotify(func(err error, d time.Duration) {
+			log.Printf("failed to bootstrap, retrying in %s: %v", d, err)
+		}),
+		backoff.WithMaxElapsedTime(0),
+	)
+	return err
+}
+
+// bootstrapCancelled reports whether err stopped because the caller's
+// context was cancelled (RetryError.Cause is the context error) rather than
+// because bootstrap failed permanently. Shutdown during bootstrap is
+// graceful, not a bootstrap failure, so Start logs and returns instead of
+// fatal-exiting; the RetryError still includes the last real error.
+func bootstrapCancelled(err error) bool {
+	var retryErr *backoff.RetryError
+	if !errors.As(err, &retryErr) {
+		return false
+	}
+	return errors.Is(retryErr.Cause, context.Canceled) || errors.Is(retryErr.Cause, context.DeadlineExceeded)
+}
+
 func Start(params APIServerParams) {
 	log.Println("Replicated version:", buildversion.Version())
 
-	backoffDuration := 10 * time.Second
-	bootstrapFn := func() error {
-		return bootstrap(params)
-	}
-	err := backoff.RetryNotify(bootstrapFn, backoff.NewConstantBackOff(backoffDuration), func(err error, d time.Duration) {
-		log.Printf("failed to bootstrap, retrying in %s: %v", d, err)
-	})
-	if err != nil {
+	if err := bootstrapWithRetry(params.Context, func() error { return bootstrap(params) }, 10*time.Second); err != nil {
+		if bootstrapCancelled(err) {
+			log.Printf("bootstrap aborted by shutdown: %v", err)
+			return
+		}
 		log.Fatalf("failed to bootstrap: %v", err)
 	}
 

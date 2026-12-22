@@ -3,7 +3,7 @@ package apiserver
 import (
 	"log"
 
-	"github.com/cenkalti/backoff/v4"
+	"github.com/cenkalti/backoff/v7"
 	"github.com/pkg/errors"
 	licensewrapper "github.com/replicatedhq/kotskinds/pkg/licensewrapper"
 	licensewrappertypes "github.com/replicatedhq/kotskinds/pkg/licensewrapper/types"
