@@ -107,7 +107,22 @@ jobs:
       - name: Publish test chart
         run: |
           helm package "$RUNNER_TEMP/sdk-chart" --version "$CHART_VERSION" --destination "$RUNNER_TEMP"
-          helm push "$RUNNER_TEMP/replicated-$CHART_VERSION.tgz" "$CHART_REPOSITORY"
+          # GHCR intermittently fails the chart push with
+          # 'failed to perform "Tag" on destination ... not found' even though
+          # the image push to the same registry succeeded moments earlier.
+          # Retry the push before failing the job.
+          push_attempts=3
+          for i in $(seq 1 "$push_attempts"); do
+            if helm push "$RUNNER_TEMP/replicated-$CHART_VERSION.tgz" "$CHART_REPOSITORY"; then
+              break
+            fi
+            if [ "$i" -eq "$push_attempts" ]; then
+              echo "::error::helm push failed after $push_attempts attempts"
+              exit 1
+            fi
+            echo "helm push attempt $i/$push_attempts failed; retrying in 30s"
+            sleep 30
+          done
           helm dependency update "$RUNNER_TEMP/test-chart"
           helm package "$RUNNER_TEMP/test-chart" --destination "$RUNNER_TEMP"
       - name: Create test release
