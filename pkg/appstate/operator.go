@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mitchellh/hashstructure"
+	"github.com/mitchellh/hashstructure/v2"
 	"github.com/pkg/errors"
 	"github.com/replicatedhq/replicated-sdk/pkg/appstate/types"
 	"github.com/replicatedhq/replicated-sdk/pkg/k8sutil"
@@ -70,7 +70,7 @@ func (o *Operator) runAppStateMonitor() error {
 		throttled(func() {
 			mtx.Lock()
 			lastHash := hash[appStatus.AppSlug]
-			nextHash, _ := hashstructure.Hash(appStatus, nil)
+			nextHash, _ := hashstructure.Hash(appStatus, hashstructure.FormatV2, nil)
 			hash[appStatus.AppSlug] = nextHash
 			mtx.Unlock()
 			if lastHash != nextHash {
