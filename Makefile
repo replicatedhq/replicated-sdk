@@ -6,13 +6,12 @@ test-unit:
 	CGO_ENABLED=1 go test -v $(TEST_BUILDFLAGS) -race ./pkg/... ./cmd/...
 
 .PHONY: test-pact
+# pact-go v2 runs the mock server in-process through its FFI library, so
+# the tests need only a C toolchain and libpact_ffi (see CONTRIBUTING.md);
+# the Ruby CLI is no longer required. CGO_ENABLED=1 overrides the
+# CGO_ENABLED=0 exported by Makefile.build.mk for release builds.
 test-pact:
-	@echo "Running Pact tests..."
-	@if ! command -v pact-mock-service &> /dev/null; then \
-		echo "The 'pact-mock-service' command is not found on your PATH. Please install the CLI from the releases page in https://github.com/pact-foundation/pact-ruby-standalone."; \
-	else \
-		go test -count=1 -v ./pact/... -tags "$(BUILDTAGS)"; \
-	fi
+	CGO_ENABLED=1 go test -count=1 -v ./pact/...
 
 .PHONY: test
 test: test-unit test-pact

@@ -83,7 +83,13 @@ Tests are automatically run in GitHub Actions after opening or updating a pull r
 
 Unit and Pact tests can be run locally using the `make test` command.
 
-Pact tests live in the `pact/` directory at the root of the repository. The Pact standalone command line executable must be installed to run Pact tests locally. It can be downloaded from the releases page in the following repository: https://github.com/pact-foundation/pact-ruby-standalone.
+Pact tests live in the `pact/` directory at the root of the repository. pact-go v2 runs its mock server in-process through its FFI library, so running the tests requires only a C toolchain and the `libpact_ffi` shared library; the Ruby standalone CLI from https://github.com/pact-foundation/pact-ruby-standalone is no longer needed. Install the FFI library matching the pinned pact-go version with:
+
+```
+go run github.com/pact-foundation/pact-go/v2 install
+```
+
+or download a `libpact_ffi` release from https://github.com/pact-foundation/pact-reference and place it on your library search path. The Ruby standalone CLI is still required for the `publish-pact`, `can-i-deploy`, and `record-release` make targets, which use `pact-broker`.
 
 ## Release process
 1. Compare the commits between the previous tag and the current commit on the main branch.
