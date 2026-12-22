@@ -199,6 +199,25 @@ metadata:
 				"ingress/test",
 			},
 		},
+		{
+			name: "document with duplicate mapping keys",
+			args: args{
+				manifest: `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: superseded
+  namespace: default
+metadata:
+  name: test
+  namespace: default
+`,
+			},
+			// yaml.v2 (and the Kubernetes deserializer, which is yaml.v2-backed)
+			// resolves duplicate mapping keys with last-value-wins semantics,
+			// so a duplicate-key document is valid and must still produce
+			// informers. yaml.v3's stricter duplicate-key check must not skip it.
+			want: []types.StatusInformerString{"default/deployment/test"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
